@@ -1,17 +1,5 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>Dashboard</h1>
-    <p>Ringkasan kondisi mesin, progres work order, dan jadwal terdekat.</p>
-  </div>
-  {% if is_manager %}
-  <a class="btn btn-primary" href="{% url 'ticket_create' %}">
-    <i class="mdi mdi-plus" aria-hidden="true"></i> Buat work order
-  </a>
-  {% endif %}
-</div>
-
 <div class="bento-grid">
   {# Row 1: 4 Bento KPI Stat Tiles #}
   <a class="stat-card bento-span-3" href="{% url 'asset_list' %}">
@@ -56,11 +44,13 @@
   {# Row 2: Status Pekerjaan Bento Board #}
   <section class="bento-card bento-span-12 board-card" aria-label="Status pekerjaan">
     <div class="panel-heading">
-      <div>
-        <h2>Status pekerjaan</h2>
-        <p>Pantau alur work order pada setiap tahapan pengerjaan.</p>
+      <h2>Status pekerjaan</h2>
+      <div class="button-row">
+        <a class="text-link" href="{% url 'ticket_list' %}">Lihat semua <span aria-hidden="true">&rarr;</span></a>
+        {% if is_manager %}
+        <a class="btn btn-primary" href="{% url 'ticket_create' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Buat work order</a>
+        {% endif %}
       </div>
-      <a class="text-link" href="{% url 'ticket_list' %}">Lihat semua <span aria-hidden="true">&rarr;</span></a>
     </div>
     <div class="kanban" role="region" aria-label="Papan kanban status pekerjaan" tabindex="0">
       {% for lane in lanes %}
@@ -110,10 +100,7 @@
   {# Row 3: Compact 3-Tile Bento Row (5 + 4 + 3 = 12) #}
   <section class="bento-card bento-span-5">
     <div class="panel-heading">
-      <div>
-        <h2>Agenda terdekat</h2>
-        <p>Work order aktif terdekat.</p>
-      </div>
+      <h2>Agenda terdekat</h2>
       <a class="text-link" href="{% url 'schedule' %}">Jadwal <span aria-hidden="true">&rarr;</span></a>
     </div>
     <div class="agenda-list">
@@ -137,10 +124,7 @@
 
   <section class="bento-card bento-span-4">
     <div class="panel-heading">
-      <div>
-        <h2>Prioritas pekerjaan</h2>
-        <p>Distribusi urgensi aktif.</p>
-      </div>
+      <h2>Prioritas pekerjaan</h2>
       <span class="subtle-badge">{{ active_count }} aktif</span>
     </div>
     <div class="priority-grid priority-grid-compact">
@@ -161,10 +145,7 @@
 
   <section class="bento-card bento-span-3">
     <div class="panel-heading">
-      <div>
-        <h2>Kondisi mesin</h2>
-        <p>Kesehatan aset aktif.</p>
-      </div>
+      <h2>Kondisi mesin</h2>
       <span class="subtle-badge">{{ condition_total }}</span>
     </div>
     {% if conditions and condition_total %}

@@ -1,5 +1,7 @@
 {% extends 'base.html' %}{% block content %}
-<div class="page-heading"><div><a class="text-link" href="{% url 'ticket_detail' ticket.pk %}">← {{ ticket.wo_number }}</a><h1>Laporan maintenance</h1><p>{{ ticket.asset.nama_mesin }} · Catat temuan dan bukti perbaikan di setiap kartu.</p></div></div>
+<div class="page-toolbar">
+  <a class="text-link" href="{% url 'ticket_detail' ticket.pk %}">&larr; {{ ticket.wo_number }} · {{ ticket.asset.nama_mesin }}</a>
+</div>
 {% if report.manager_notes %}<div class="notice warning"><strong>Catatan revisi</strong><p>{{ report.manager_notes }}</p></div>{% endif %}
 <form method="post" enctype="multipart/form-data" id="report-form">{% csrf_token %}
 <section class="panel padded"><div class="eyebrow">01 / KONDISI MESIN</div><h2>Sebelum & sesudah pengerjaan</h2><p class="muted">Foto JPG, PNG, WebP atau video MP4, WebM. Maksimal 25 MB per berkas.</p>

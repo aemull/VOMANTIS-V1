@@ -1,11 +1,5 @@
 {% extends 'base.html' %}{% load maintenance_tags %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>Data &amp; arsip</h1>
-    <p>Inspeksi tabel operasional, ekspor CSV, dan arsip impor SQL asli.</p>
-  </div>
-</div>
 <div class="data-tabs">
   {% for table in tables %}
   <a class="data-tab {% if table.name == selected_table %}selected{% endif %}" href="{% url 'source_table' table.name %}">{{ table.name }} <span>{{ table.count }}</span></a>

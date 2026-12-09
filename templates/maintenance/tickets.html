@@ -1,16 +1,5 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>{% if is_manager %}Work order{% else %}Work order saya{% endif %}</h1>
-    <p>Kelola penugasan, progres pengerjaan, dan tinjauan laporan.</p>
-  </div>
-  {% if is_manager %}
-  <a class="btn btn-primary" href="{% url 'ticket_create' %}">
-    <i class="mdi mdi-plus" aria-hidden="true"></i> Buat work order
-  </a>
-  {% endif %}
-</div>
 <section class="panel">
   <form method="get" class="filter-bar">
     <label class="search-field">
@@ -27,6 +16,9 @@
     </select>
     <button class="btn btn-secondary" type="submit">Terapkan</button>
     <a class="text-link" href="{% url 'ticket_list' %}">Reset</a>
+    {% if is_manager %}
+    <a class="btn btn-primary" href="{% url 'ticket_create' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Buat work order</a>
+    {% endif %}
   </form>
   {% include 'maintenance/ticket_table.html' %}
   {% include 'maintenance/pagination.html' %}

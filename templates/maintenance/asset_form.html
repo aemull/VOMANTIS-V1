@@ -1,15 +1,11 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    {% if asset %}
-    <a class="text-link" href="{% url 'asset_detail' asset.asset_uid %}">&larr; {{ asset.nama_mesin }}</a>
-    {% else %}
-    <a class="text-link" href="{% url 'asset_list' %}">&larr; Master mesin</a>
-    {% endif %}
-    <h1>{{ title }}</h1>
-    <p>* Wajib diisi.</p>
-  </div>
+<div class="page-toolbar">
+  {% if asset %}
+  <a class="text-link" href="{% url 'asset_detail' asset.asset_uid %}">&larr; {{ asset.nama_mesin }}</a>
+  {% else %}
+  <a class="text-link" href="{% url 'asset_list' %}">&larr; Master mesin</a>
+  {% endif %}
 </div>
 
 <section class="panel padded form-panel">

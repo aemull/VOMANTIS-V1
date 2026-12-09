@@ -18,26 +18,54 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   const menu = document.querySelector('#menu-toggle');
   const sidebar = document.querySelector('#app-sidebar');
+  const shell = document.querySelector('.app-shell');
+  const appBody = document.querySelector('.app-body');
+  const closeButton = sidebar?.querySelector('.sidebar-close');
   const mobileLayout = window.matchMedia('(max-width: 960px)');
+  const preferenceKey = 'vomantis.desktopSidebar';
+  let desktopExpanded = true;
   const setMenu = expanded => {
-    document.body.classList.toggle('menu-open', expanded);
-    menu?.setAttribute('aria-expanded', String(expanded));
-    menu?.setAttribute('aria-label', expanded ? 'Tutup menu' : 'Buka menu');
-    if (sidebar) sidebar.inert = mobileLayout.matches && !expanded;
+    shell.dataset.menu = expanded ? 'open' : 'closed';
+    menu.setAttribute('aria-expanded', String(expanded));
+    menu.setAttribute('aria-label', expanded ? 'Tutup menu' : 'Buka menu');
+    sidebar.inert = !expanded;
+    appBody.inert = mobileLayout.matches && expanded;
   };
-  menu?.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
-  document.querySelector('.menu-backdrop')?.addEventListener('click', () => {
+  const closeMobileMenu = () => {
+    if (!mobileLayout.matches || !shell || shell.dataset.menu !== 'open') return;
     setMenu(false);
-    menu?.focus();
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && document.body.classList.contains('menu-open')) {
-      setMenu(false);
-      menu?.focus();
-    }
-  });
-  mobileLayout.addEventListener('change', () => setMenu(false));
-  setMenu(false);
+    menu.focus({ preventScroll: true });
+  };
+  if (menu && sidebar) {
+    const applyLayout = () => {
+      const hadSidebarFocus = sidebar.contains(document.activeElement);
+      setMenu(!mobileLayout.matches && desktopExpanded);
+      if (sidebar.inert && hadSidebarFocus) menu.focus({ preventScroll: true });
+    };
+    const restoreMenu = () => {
+      try {
+        const stored = localStorage.getItem(preferenceKey);
+        if (stored !== null) desktopExpanded = stored !== 'closed';
+      } catch { /* Use the in-memory preference when storage is unavailable. */ }
+      applyLayout();
+    };
+    restoreMenu();
+    menu.addEventListener('click', () => {
+      const expanded = shell.dataset.menu !== 'open';
+      setMenu(expanded);
+      if (mobileLayout.matches) {
+        if (expanded) closeButton.focus({ preventScroll: true });
+      } else {
+        desktopExpanded = expanded;
+        try { localStorage.setItem(preferenceKey, shell.dataset.menu); } catch { /* Storage is optional. */ }
+      }
+    });
+    closeButton.addEventListener('click', closeMobileMenu);
+    document.querySelector('.menu-backdrop').addEventListener('click', closeMobileMenu);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMobileMenu(); });
+    mobileLayout.addEventListener('change', applyLayout);
+    window.addEventListener('pageshow', event => { if (event.persisted) restoreMenu(); });
+  }
   const gallery = document.querySelector('.gallery-dialog');
   const photos = [...document.querySelectorAll('[data-gallery-photo]')];
   if (gallery && typeof gallery.showModal === 'function' && photos.length) {
@@ -89,6 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const skeleton = document.querySelector('#page-loading');
   const main = document.querySelector('main');
   if (skeleton && main) {
+    const header = document.querySelector('.app-header');
     let showTimer;
     let recoveryTimer;
     const clearLoading = () => {
@@ -99,14 +128,14 @@ document.addEventListener('DOMContentLoaded', () => {
       main.removeAttribute('aria-busy');
     };
     const placeSkeleton = () => {
-      const header = document.querySelector('.app-header')?.getBoundingClientRect();
-      skeleton.style.setProperty('--loading-top', (header?.bottom ?? 0) + 'px');
-      skeleton.style.setProperty('--loading-left', (header?.left ?? 0) + 'px');
+      const bounds = header?.getBoundingClientRect();
+      skeleton.style.setProperty('--loading-top', (bounds?.bottom ?? 0) + 'px');
+      skeleton.style.setProperty('--loading-left', (bounds?.left ?? 0) + 'px');
     };
     const beginLoading = () => {
       clearLoading();
       showTimer = setTimeout(() => {
-        setMenu(false);
+        closeMobileMenu();
         placeSkeleton();
         main.setAttribute('aria-busy', 'true');
         main.inert = true;
@@ -114,7 +143,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 160);
     };
     window.addEventListener('pageshow', clearLoading);
-    window.addEventListener('resize', () => { if (!skeleton.hidden) placeSkeleton(); });
+    if (header) {
+      const alignLoading = () => { if (!skeleton.hidden) placeSkeleton(); };
+      if (window.ResizeObserver) new ResizeObserver(alignLoading).observe(header);
+      else window.addEventListener('resize', alignLoading);
+    }
     if (window.navigation) {
       window.navigation.addEventListener('navigate', event => {
         const url = new URL(event.destination.url);

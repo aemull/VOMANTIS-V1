@@ -279,7 +279,8 @@ def ticket_list(request):
     for field in ['status', 'prioritas']:
         if request.GET.get(field):
             tickets = tickets.filter(**{field: request.GET[field]})
-    return render(request, 'maintenance/tickets.html', {'title': 'Work order', 'active_nav': 'tickets', 'page_obj': page(request, tickets),
+    title = 'Work order' if is_manager(request.user) else 'Work order saya'
+    return render(request, 'maintenance/tickets.html', {'title': title, 'active_nav': 'tickets', 'page_obj': page(request, tickets),
                                                        'statuses': WorkOrder.STATUSES, 'priorities': WorkOrder.PRIORITIES})
 
 

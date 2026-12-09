@@ -1,16 +1,8 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <a class="text-link" href="{% url 'asset_list' %}">&larr; Master mesin</a>
-    <h1>{{ asset.nama_mesin }}</h1>
-    <div class="heading-meta">
-      <span>{{ asset.asset_uid }}</span>
-      <span>&middot;</span>
-      <span>{{ asset.lokasi|default:'Lokasi belum diisi' }}</span>
-      {% if asset.is_demo %}<span class="demo-tag">DATA DEMO</span>{% endif %}
-    </div>
-  </div>
+<div class="page-toolbar">
+  <a class="text-link" href="{% url 'asset_list' %}">&larr; Master mesin</a>
+  {% if asset.is_demo %}<span class="demo-tag">DATA DEMO</span>{% endif %}
   <div class="button-row">
     <button type="button" class="btn btn-secondary" data-qr-open>
       <i class="mdi mdi-qrcode" aria-hidden="true"></i> Kode QR

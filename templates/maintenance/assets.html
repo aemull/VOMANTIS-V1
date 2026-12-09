@@ -1,16 +1,5 @@
 {% extends 'base.html' %}{% load static %}{% block content %}
 {% static 'images/machine-placeholder.svg' as machine_placeholder %}
-<div class="page-heading">
-  <div>
-    <h1>Master mesin</h1>
-    <p>Daftar aset mesin, lokasi, dan kondisi operasional terkini.</p>
-  </div>
-  {% if is_manager %}
-  <a class="btn btn-primary" href="{% url 'asset_create' %}">
-    <i class="mdi mdi-plus" aria-hidden="true"></i> Tambah mesin
-  </a>
-  {% endif %}
-</div>
 <section class="panel">
   <form method="get" class="filter-bar">
     <label class="search-field">
@@ -23,6 +12,9 @@
     </select>
     <button class="btn btn-secondary" type="submit">Terapkan</button>
     <a class="text-link" href="{% url 'asset_list' %}">Reset</a>
+    {% if is_manager %}
+    <a class="btn btn-primary" href="{% url 'asset_create' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Tambah mesin</a>
+    {% endif %}
   </form>
 </section>
 <div class="asset-grid" aria-label="Daftar mesin">

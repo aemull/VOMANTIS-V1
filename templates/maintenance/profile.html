@@ -1,12 +1,5 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>Profil saya</h1>
-    <p>Kelola identitas akun dan data profil Anda.</p>
-  </div>
-  <a class="btn btn-secondary" href="{% url 'password_change' %}">Ubah password</a>
-</div>
 <section class="panel padded profile-panel" aria-label="Pengaturan profil">
   <div class="profile-summary">
     {% include 'maintenance/avatar.html' %}
@@ -19,6 +12,7 @@
       <i class="mdi mdi-download" aria-hidden="true"></i>
     </a>
     {% endif %}
+    <a class="btn btn-secondary" href="{% url 'password_change' %}">Ubah password</a>
   </div>
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}

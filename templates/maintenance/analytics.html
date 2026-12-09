@@ -1,14 +1,5 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>Statistik &amp; KPI</h1>
-    <p>Indikator keandalan mesin dan riwayat pengukuran KPI.</p>
-  </div>
-  <a class="btn btn-primary" href="{% url 'source_add' 'kpi_before_after' %}">
-    <i class="mdi mdi-plus" aria-hidden="true"></i> Tambah pengukuran
-  </a>
-</div>
 <div class="stats-grid three">
   <div class="stat-card">
     <div class="stat-top">
@@ -38,7 +29,10 @@
       <h2>Pengukuran per mesin</h2>
       <p>Nilai turunan dihitung dari pengukuran tersimpan; pembagi nol ditampilkan sebagai —.</p>
     </div>
-    <a class="text-link" download href="{% url 'export_table' 'kpi_before_after' %}">Ekspor CSV &nearr;</a>
+    <div class="button-row">
+      <a class="text-link" download href="{% url 'export_table' 'kpi_before_after' %}">Ekspor CSV &nearr;</a>
+      <a class="btn btn-primary" href="{% url 'source_add' 'kpi_before_after' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Tambah pengukuran</a>
+    </div>
   </div>
   <div class="table-responsive" tabindex="0" role="region" aria-label="Pengukuran per mesin">
     <table class="table app-table" role="table">

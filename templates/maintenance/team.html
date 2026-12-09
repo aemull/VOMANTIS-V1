@@ -1,15 +1,9 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <h1>Akun tim</h1>
-    <p>Kelola akun Manager dan Teknisi beserta peran aksesnya.</p>
-  </div>
-  <div class="button-row">
+<section class="panel">
+  <div class="panel-heading">
     <a class="btn btn-primary" href="{% url 'team_create' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Tambah akun</a>
   </div>
-</div>
-<section class="panel">
   <div class="table-responsive" tabindex="0" role="region" aria-label="Daftar akun tim">
     <table class="table app-table" role="table">
       <thead role="rowgroup"><tr role="row"><th scope="col">Nama</th><th scope="col">Username</th><th scope="col">Peran</th><th scope="col">Status</th>{% if user.is_superuser %}<th scope="col">Aksi</th>{% endif %}</tr></thead>

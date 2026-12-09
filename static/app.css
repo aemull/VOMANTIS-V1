@@ -165,8 +165,8 @@ small {
 }
 
 .skip-link {
-  position: absolute;
-  left: 224px;
+  position: fixed;
+  left: 12px;
   top: -56px;
   padding: 7px 12px;
   border-radius: var(--radius-sm);
@@ -180,7 +180,7 @@ small {
   top: 8px;
 }
 
-/* App Shell: Compact Sidebar, Header, Main, Footer
+/* App Shell
    -------------------------------------------------------------------------- */
 .app-shell {
   display: flex;
@@ -198,6 +198,21 @@ small {
   flex-direction: column;
   z-index: 30;
   overflow-y: auto;
+}
+
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-shell[data-menu="closed"] .app-sidebar {
+  visibility: hidden;
+  transform: translateX(-100%);
+}
+
+.app-shell[data-menu="closed"] .app-body {
+  margin-left: 0;
 }
 
 .brand {
@@ -368,35 +383,12 @@ small {
   object-fit: cover;
 }
 
-.account-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--muted);
-  margin-top: 6px;
-  padding: 0 4px;
-}
-
-.account-actions form {
+.logout-form {
   margin: 0;
 }
 
-.link-button {
-  background: none;
-  border: 0;
-  color: inherit;
-  padding: 4px 6px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.link-button:hover {
-  color: var(--text);
-  background: var(--raised);
+.logout-form .mdi {
+  font-size: 16px;
 }
 
 .menu-backdrop {
@@ -405,7 +397,7 @@ small {
 
 .app-body {
   margin-left: var(--sidebar-width);
-  width: calc(100% - var(--sidebar-width));
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -416,30 +408,30 @@ small {
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 48px;
+  min-height: 56px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 0 18px;
+  padding: 8px 18px;
   background: rgba(18, 20, 28, 0.92);
   backdrop-filter: blur(12px);
 }
 
-.breadcrumb-line {
-  font-size: 13px;
-  color: var(--muted);
+.navbar-title {
+  flex: 1;
   min-width: 0;
-}
-
-.breadcrumb-line strong {
-  font-weight: 500;
+  margin: 0;
   color: var(--text);
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .header-right {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   color: var(--muted);
@@ -500,10 +492,6 @@ small {
   padding: 0 4px;
 }
 
-.mobile-menu {
-  display: none;
-}
-
 .icon-button {
   border: 1px solid var(--border);
   background: var(--raised);
@@ -517,6 +505,16 @@ small {
   cursor: pointer;
 }
 
+.app-header .icon-button {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+}
+
+.icon-button.sidebar-close {
+  display: none;
+}
+
 .app-main {
   flex: 1;
   width: 100%;
@@ -525,18 +523,7 @@ small {
   padding: 14px 18px 22px;
 }
 
-.app-footer {
-  padding: 10px 18px;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
-  color: var(--muted);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-/* Page Headings & Links
+/* Page Actions & Links
    -------------------------------------------------------------------------- */
 .eyebrow {
   font-size: 10px;
@@ -547,19 +534,19 @@ small {
   margin-bottom: 4px;
 }
 
-.page-heading {
+.page-toolbar {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 12px;
 }
 
-.page-heading > div {
-  min-width: 0;
+.page-toolbar > .button-row,
+.profile-summary > .btn {
+  margin-inline-start: auto;
 }
 
-.page-heading p,
 .panel-heading p,
 .section-heading p {
   font-size: 12px;
@@ -568,19 +555,9 @@ small {
   margin-bottom: 0;
 }
 
-.page-heading .text-link {
-  display: inline-block;
-  margin-bottom: 4px;
-}
-
-.heading-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--muted);
+.page-toolbar .text-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .text-link {
@@ -1662,7 +1639,7 @@ input[type=month] {
 }
 
 .field .clear-photo,
-.login-card .remember-login {
+.login-form .remember-login {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -2726,74 +2703,79 @@ input[type=month] {
   overflow-wrap: anywhere;
 }
 
-/* Compact Single-Background Login Page
+/* Login
    -------------------------------------------------------------------------- */
-.login-layout {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+.login-body {
   background: radial-gradient(ellipse at 50% 0%, #272042 0%, #141722 48%, #0e1015 100%);
 }
 
-.login-card {
-  max-width: 340px;
-  width: 100%;
-  background: rgba(22, 25, 34, 0.92);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-bento);
-  padding: 24px 22px;
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(12px);
+.login-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 23rem);
+  place-content: center;
+  align-items: center;
+  gap: clamp(48px, 8vw, 112px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(24px, 5vw, 64px);
 }
 
 .login-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
   text-align: center;
 }
 
-.login-brand .brand-mark {
-  width: 44px;
-  height: 44px;
-  padding: 5px;
-  border-radius: 11px;
+.login-brand img {
+  display: block;
+  width: clamp(88px, 8vw, 116px);
+  height: auto;
 }
 
 .login-brand h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: clamp(30px, 3.2vw, 44px);
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--text);
 }
 
-.login-card label {
-  font-size: 12px;
+.login-form {
+  min-width: 0;
+  margin: 0;
+}
+
+.login-form .form-control {
+  min-height: 44px;
+  font-size: 16px;
+  padding: 8px 12px;
+}
+
+.login-form label {
+  font-size: 14px;
   font-weight: 500;
   display: block;
-  margin: 12px 0 5px;
+  margin: 16px 0 6px;
   color: var(--text-secondary);
 }
 
-.login-card label:first-of-type {
+.login-form label:first-of-type {
   margin-top: 0;
 }
 
-.login-card .remember-login {
+.login-form .remember-login {
   font-weight: 400;
-  margin: 12px 0 0;
-  font-size: 12px;
+  margin: 16px 0 0;
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.login-submit {
+.login-form .login-submit {
   width: 100%;
   justify-content: space-between;
-  margin-top: 16px;
-  min-height: 38px;
+  margin-top: 20px;
+  min-height: 44px;
 }
 
 /* Compact Skeleton Loader
@@ -2844,11 +2826,6 @@ img.image-loading {
   border-radius: 5px;
 }
 
-.skeleton-title {
-  width: min(14rem, 60%);
-  height: 24px;
-}
-
 .skeleton-tile {
   height: 82px;
   border-radius: var(--radius-bento);
@@ -2881,7 +2858,7 @@ img.image-loading {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 }
 
@@ -2896,8 +2873,7 @@ img.image-loading {
     padding: 12px 14px 20px;
   }
 
-  .app-header,
-  .app-footer {
+  .app-header {
     padding-left: 14px;
     padding-right: 14px;
   }
@@ -2934,21 +2910,22 @@ img.image-loading {
 @media (max-width: 960px) {
   .app-sidebar {
     width: min(244px, 82vw);
+    visibility: hidden;
     transform: translateX(-100%);
     transition: transform 0.22s ease;
   }
 
   .app-body {
     margin-left: 0;
-    width: 100%;
   }
 
-  .menu-open .app-sidebar {
+  .app-shell[data-menu="open"] .app-sidebar {
+    visibility: visible;
     transform: translateX(0);
     box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
   }
 
-  .menu-open .menu-backdrop {
+  .app-shell[data-menu="open"] .menu-backdrop {
     display: block;
     position: fixed;
     inset: 0;
@@ -2959,15 +2936,16 @@ img.image-loading {
     z-index: 25;
   }
 
-  .mobile-menu {
+  .icon-button.sidebar-close {
     display: grid;
   }
 
   .app-header {
     padding: 8px 12px;
-    height: auto;
-    min-height: 48px;
+    gap: 8px;
   }
+
+  .header-right { gap: 6px; }
 
   .header-right .desktop-only {
     display: none;
@@ -2986,18 +2964,6 @@ img.image-loading {
   .app-main img,
   .app-main video {
     max-width: 100%;
-  }
-
-  .page-heading {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .page-heading > .btn,
-  .page-heading > .button-row {
-    width: 100%;
   }
 
   body .btn {
@@ -3160,12 +3126,23 @@ img.image-loading {
     align-items: stretch;
   }
 
-  .login-card {
-    padding: 20px 18px;
+  .login-layout {
+    grid-template-columns: minmax(0, 23rem);
+    align-content: start;
+    gap: 24px;
+    padding: clamp(24px, 7vh, 56px) 20px 28px;
   }
 
-  .skip-link {
-    left: 12px;
+  .login-brand {
+    gap: 6px;
+  }
+
+  .login-brand img {
+    width: 42px;
+  }
+
+  .login-brand h1 {
+    font-size: 24px;
   }
 
   /* Compact Responsive Card Table preserving native table roles */
@@ -3370,11 +3347,6 @@ img.image-loading {
     height: 55dvh;
   }
 
-  .app-footer {
-    padding: 10px 12px;
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 
 @media (max-width: 360px) {

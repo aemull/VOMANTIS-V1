@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0e1015">
-  <title>{{ title|default:'VOMANTIS' }} · VOMANTIS</title>
+  <title>{% block document_title %}{{ title }}{% endblock %} · VOMANTIS</title>
   <link rel="icon" href="{% static 'images/logo-vomantis.png' %}" type="image/png">
   <link rel="stylesheet" href="{% static 'corona/vendors/mdi/css/materialdesignicons.min.css' %}">
   <link rel="stylesheet" href="{% static 'corona/css/style.css' %}">
@@ -16,10 +16,15 @@
 <a href="#main" class="skip-link">Lewati navigasi</a>
 <div class="app-shell">
   <aside class="app-sidebar" id="app-sidebar" aria-label="Navigasi utama">
-    <a class="brand" href="{% url 'dashboard' %}">
-      <span class="brand-mark"><img src="{% static 'images/logo-vomantis.png' %}" alt="" width="24" height="27" aria-hidden="true"></span>
-      <span>VOMANTIS<span class="brand-dot">.</span></span>
-    </a>
+    <div class="sidebar-heading">
+      <a class="brand" href="{% url 'dashboard' %}">
+        <span class="brand-mark"><img src="{% static 'images/logo-vomantis.png' %}" alt="" width="24" height="27" aria-hidden="true"></span>
+        <span>VOMANTIS<span class="brand-dot">.</span></span>
+      </a>
+      <button type="button" class="icon-button sidebar-close" aria-label="Tutup menu" aria-controls="app-sidebar">
+        <i class="mdi mdi-close" aria-hidden="true"></i>
+      </button>
+    </div>
     <nav class="app-nav" aria-label="Menu aplikasi">
       <div class="nav-caption">Menu utama</div>
       <a class="{% if active_nav == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}"{% if active_nav == 'dashboard' %} aria-current="page"{% endif %}>
@@ -59,34 +64,25 @@
       </a>
       {% endif %}
     </nav>
-    <div class="sidebar-bottom">
-      <a class="user-profile" href="{% url 'profile' %}"{% if active_nav == 'profile' %} aria-current="page"{% endif %}>
+    {% if user.is_authenticated %}<div class="sidebar-bottom">
+      <a class="user-profile" href="{% url 'profile' %}" aria-label="Profil saya, {{ user.get_full_name|default:user.username }}"{% if active_nav == 'profile' %} aria-current="page"{% endif %}>
         {% include 'maintenance/avatar.html' %}
         <div>
           <strong>{{ user.get_full_name|default:user.username }}</strong>
-          <small>{{ role_name }}</small>
+          <small>Profil · {{ role_name }}</small>
         </div>
       </a>
-      <div class="account-actions">
-        <a href="{% url 'profile' %}"{% if active_nav == 'profile' %} aria-current="page"{% endif %}>Profil</a>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button class="link-button" type="submit">Keluar <i class="mdi mdi-logout" aria-hidden="true"></i></button>
-        </form>
-      </div>
-    </div>
+    </div>{% endif %}
   </aside>
   <button type="button" class="menu-backdrop" aria-label="Tutup menu" tabindex="-1"></button>
   <div class="app-body">
     <header class="app-header">
-      <button id="menu-toggle" class="icon-button mobile-menu" aria-label="Buka menu" aria-expanded="false" aria-controls="app-sidebar">
+      <button id="menu-toggle" type="button" class="icon-button" aria-label="Tutup menu" aria-expanded="true" aria-controls="app-sidebar">
         <i class="mdi mdi-menu" aria-hidden="true"></i>
       </button>
-      <div class="breadcrumb-line">
-        <strong>{{ title|default:'Pengaturan akun' }}</strong>
-      </div>
+      <h1 id="page-title" class="navbar-title">{% block page_title %}{{ title }}{% endblock %}</h1>
       <div class="header-right">
-        <span class="role-pill desktop-only">{{ role_name }}</span>
+        {% if role_name %}<span class="role-pill desktop-only">{{ role_name }}</span>{% endif %}
         <span class="header-date desktop-only">
           <i class="mdi mdi-calendar-blank" aria-hidden="true"></i>
           {% now 'l, d M Y' %}
@@ -97,17 +93,20 @@
           {% if review_count %}<b>{{ review_count }}</b>{% endif %}
         </a>
         {% endif %}
+        {% if user.is_authenticated %}
+        <form method="post" action="{% url 'logout' %}" class="logout-form">
+          {% csrf_token %}
+          <button class="btn btn-outline-danger" type="submit"><i class="mdi mdi-logout" aria-hidden="true"></i> Keluar</button>
+        </form>
+        {% endif %}
       </div>
     </header>
-    <main id="main" class="app-main">
+    <main id="main" class="app-main" aria-labelledby="page-title" tabindex="-1">
       {% for message in messages %}
       <div class="notice {{ message.tags }}" role="status">{{ message }}</div>
       {% endfor %}
       {% block content %}{% endblock %}
     </main>
-    <footer class="app-footer">
-      <span>VOMANTIS · Sistem Manajemen Maintenance Mesin</span>
-    </footer>
   </div>
 </div>
 {% include 'maintenance/skeleton.html' %}

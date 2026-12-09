@@ -11,23 +11,21 @@
 </head>
 <body class="login-body">
   <main class="login-layout">
-    <section class="login-card" aria-label="Form masuk VOMANTIS">
-      <div class="login-brand">
-        <span class="brand-mark"><img src="{% static 'images/logo-vomantis.png' %}" alt="" width="34" height="38" aria-hidden="true"></span>
-        <h1>VOMANTIS<span class="brand-dot">.</span></h1>
-      </div>
-      <form method="post">
-        {% csrf_token %}
-        {% if form.errors %}<div class="notice error" role="alert">Username atau password tidak sesuai. Silakan coba lagi.</div>{% endif %}
-        <label for="id_username">Username</label>
-        <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" value="{{ form.username.value|default_if_none:'' }}" autofocus required>
-        <label for="id_password">Password</label>
-        <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required>
-        <label class="remember-login" for="{{ form.remember_me.id_for_label }}">{{ form.remember_me }} {{ form.remember_me.label }}</label>
-        <input type="hidden" name="next" value="{{ next }}">
-        <button class="btn btn-primary login-submit" type="submit">Masuk <span aria-hidden="true">&rarr;</span></button>
-      </form>
-    </section>
+    <header class="login-brand">
+      <img src="{% static 'images/logo-vomantis.png' %}" alt="" width="346" height="392">
+      <h1>VOMANTIS<span class="brand-dot">.</span></h1>
+    </header>
+    <form class="login-form" method="post" aria-label="Masuk ke VOMANTIS">
+      {% csrf_token %}
+      {% if form.errors %}<div class="notice error" role="alert">Username atau password tidak sesuai. Silakan coba lagi.</div>{% endif %}
+      <label for="id_username">Username</label>
+      <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" value="{{ form.username.value|default_if_none:'' }}" autofocus required>
+      <label for="id_password">Password</label>
+      <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required>
+      <label class="remember-login" for="{{ form.remember_me.id_for_label }}">{{ form.remember_me }} {{ form.remember_me.label }}</label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary login-submit" type="submit">Masuk <span aria-hidden="true">&rarr;</span></button>
+    </form>
   </main>
   {% include 'maintenance/skeleton.html' %}
 </body>
