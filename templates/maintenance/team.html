@@ -1,24 +1,45 @@
-{% extends 'base.html' %}{% block content %}
+{% extends 'base.html' %}
+{% block content %}
 <div class="page-heading">
-  <div><h1>Akun tim</h1></div>
-  <a class="btn btn-primary" href="{% url 'team_create' %}">+ Tambah akun</a>
+  <div>
+    <h1>Akun tim</h1>
+    <p>Kelola akun Manager dan Teknisi beserta peran aksesnya.</p>
+  </div>
+  <div class="button-row">
+    <a class="btn btn-primary" href="{% url 'team_create' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Tambah akun</a>
+  </div>
 </div>
 <section class="panel">
-  <div class="table-responsive">
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Daftar akun tim">
     <table class="table app-table" role="table">
-      <thead role="rowgroup"><tr role="row"><th scope="col">Nama</th><th scope="col">Username</th><th scope="col">Peran</th><th scope="col">Status</th></tr></thead>
+      <thead role="rowgroup"><tr role="row"><th scope="col">Nama</th><th scope="col">Username</th><th scope="col">Peran</th><th scope="col">Status</th>{% if user.is_superuser %}<th scope="col">Aksi</th>{% endif %}</tr></thead>
       <tbody role="rowgroup">
         {% for account in page_obj %}
         <tr role="row">
           <td role="cell" data-label="Nama">{{ account.get_full_name|default:account.username }}</td>
           <td role="cell" data-label="Username">{{ account.username }}</td>
-          <td role="cell" data-label="Peran">{% if account.is_superuser %}Manager{% else %}{{ account.team_roles|join:', ' }}{% endif %}</td>
-          <td role="cell" data-label="Status">{% if account.is_active %}Aktif{% else %}Nonaktif{% endif %}</td>
+          <td role="cell" data-label="Peran">
+            {% if account.is_superuser %}
+              <span class="badge purple">Administrator</span>
+            {% else %}
+              {% with roles_text=account.team_roles|join:', ' %}
+              <span class="badge {% if 'Manager' in roles_text %}blue{% else %}neutral{% endif %}">{{ roles_text }}</span>
+              {% endwith %}
+            {% endif %}
+          </td>
+          <td role="cell" data-label="Status">
+            {% if account.is_active %}<span class="badge green">Aktif</span>{% else %}<span class="badge red">Nonaktif</span>{% endif %}
+          </td>
+          {% if user.is_superuser %}
+          <td role="cell" data-label="Aksi">{% if account.can_reset_password %}<a class="text-link" href="{% url 'technician_password' account.pk %}" aria-label="Ganti password {{ account.username }}">Ganti password</a>{% else %}&mdash;{% endif %}</td>
+          {% endif %}
         </tr>
-        {% empty %}<tr role="row"><td role="cell" colspan="4" class="empty-inline">Belum ada akun tim.</td></tr>{% endfor %}
+        {% empty %}
+        <tr role="row"><td role="cell" colspan="{% if user.is_superuser %}5{% else %}4{% endif %}" class="empty-inline">Belum ada akun tim.</td></tr>
+        {% endfor %}
       </tbody>
     </table>
   </div>
+  {% include 'maintenance/pagination.html' %}
 </section>
-{% include 'maintenance/pagination.html' %}
 {% endblock %}

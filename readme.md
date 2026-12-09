@@ -78,6 +78,7 @@ DJANGO_CSRF_TRUSTED_ORIGINS=https://maintenance.example.com
 DJANGO_TRUST_PROXY=1
 DJANGO_SECURE_SSL_REDIRECT=1
 DJANGO_COOKIE_SECURE=1
+DJANGO_SESSION_DAYS=14
 DJANGO_STATIC_ROOT=/var/www/vomantis/static
 DJANGO_MEDIA_ROOT=/var/lib/vomantis/media
 ```
@@ -228,4 +229,8 @@ curl -I https://maintenance.example.com/static/app.css
 
 Ketiga layanan seharusnya berstatus `active` dan kedua URL mengembalikan HTTP 200. Buka `/login/` melalui browser, masuk dengan admin pertama, lalu gunakan **Akun tim → Tambah akun** untuk membuat Manager dan Teknisi. Untuk memeriksa proses web atau pembuatan jadwal, jalankan `sudo journalctl -u vomantis.service -u vomantis-scheduler.service -n 50 --no-pager`.
 
-Saat mencadangkan instalasi, simpan dump database dan isi `/var/lib/vomantis/media` dari titik waktu yang sama agar foto tetap cocok dengan catatannya. Simpan salinan `/etc/vomantis/vomantis.env` di lokasi dengan akses terbatas.
+Durasi opsi **Tetap masuk** mengikuti `DJANGO_SESSION_DAYS`. Administrator dapat memeriksa percobaan login di **Akun tim → Riwayat login**. Pengguna dapat melihat sepuluh login terakhir mereka di **Profil saya**. Waktu keluar dicatat ketika pengguna memilih **Keluar**.
+
+Saat memperbarui instalasi, jalankan `manage migrate --noinput` dan `manage collectstatic --noinput`, lalu restart layanan web dan penjadwal.
+
+Saat mencadangkan instalasi, simpan dump database dan isi `/var/lib/vomantis/media` dari titik waktu yang sama. Direktori media menyimpan foto asli dan pratinjau WebP di subdirektori `previews/`. Aplikasi membuat pratinjau foto lama saat pertama kali dibuka. Simpan salinan `/etc/vomantis/vomantis.env` di lokasi dengan akses terbatas.

@@ -240,15 +240,32 @@ class WorkflowTests(TestCase):
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(reverse('ticket_detail', args=[self.ticket.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse('attachment', args=[evidence.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('attachment', args=[evidence.pk]), {'original': 1}).status_code, 403)
         self.assertEqual(self.client.get(reverse('asset_create')).status_code, 403)
         self.assertEqual(self.client.get(reverse('source_data')).status_code, 403)
         self.assertEqual(self.client.post(reverse('ticket_review', args=[self.ticket.pk]), {'decision': 'approve'}).status_code, 403)
         self.client.force_login(self.tech)
         response = self.client.get(reverse('attachment', args=[evidence.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(b''.join(response.streaming_content))
+        self.assertEqual(response['Content-Type'], 'image/webp')
+        self.assertEqual(Image.open(io.BytesIO(b''.join(response.streaming_content))).format, 'WEBP')
+        original = self.client.get(reverse('attachment', args=[evidence.pk]), {'original': 1})
+        self.assertEqual(b''.join(original.streaming_content), photo().read())
         self.client.logout()
         self.assertEqual(self.client.get(reverse('attachment', args=[evidence.pk])).status_code, 302)
+
+    def test_video_evidence_keeps_its_original_format(self):
+        self.client.force_login(self.tech)
+        self.client.post(reverse('ticket_start', args=[self.ticket.pk]))
+        data = self.payload()
+        video = bytes.fromhex('000000186674797069736f6d0000000069736f6d69736f32')
+        data['before_file'] = SimpleUploadedFile('bukti.mp4', video, content_type='video/mp4')
+        self.assertEqual(self.client.post(reverse('report_edit', args=[self.ticket.pk]), data).status_code, 302)
+        evidence = Attachment.objects.get(stage='before')
+        self.assertFalse(evidence.file.storage.exists(evidence.file.storage.preview_name(evidence.file.name)))
+        response = self.client.get(reverse('attachment', args=[evidence.pk]))
+        self.assertEqual(response['Content-Type'], 'video/mp4')
+        self.assertEqual(b''.join(response.streaming_content), video)
 
     def test_evidence_required_and_invalid_upload_rejected(self):
         self.client.force_login(self.tech)
@@ -285,7 +302,8 @@ class WorkflowTests(TestCase):
         self.assertEqual(self.client.post(delete_url).status_code, 403)
         self.client.force_login(self.manager)
         self.assertEqual(self.client.get(delete_url).status_code, 405)
-        self.assertContains(self.client.get(reverse('asset_detail', args=[self.asset.asset_uid])), 'Hapus aset')
+        self.assertContains(self.client.get(reverse('asset_edit', args=[self.asset.asset_uid])), 'Hapus aset')
+        self.assertNotContains(self.client.get(reverse('asset_detail', args=[self.asset.asset_uid])), 'Hapus aset')
         self.assertRedirects(self.client.post(delete_url), reverse('asset_list'))
         self.assertNotContains(self.client.get(reverse('asset_list')), self.asset.nama_mesin)
         self.assertNotIn(self.asset, WorkOrderForm().fields['asset'].queryset)
@@ -304,7 +322,8 @@ class WorkflowTests(TestCase):
         self.assertEqual(self.client.post(gallery_url).status_code, 403)
         self.client.force_login(self.manager)
         self.assertEqual(self.client.get(gallery_url).status_code, 405)
-        self.assertContains(self.client.get(reverse('asset_detail', args=[self.asset.asset_uid])), gallery_url)
+        self.assertContains(self.client.get(reverse('asset_edit', args=[self.asset.asset_uid])), gallery_url)
+        self.assertNotContains(self.client.get(reverse('asset_detail', args=[self.asset.asset_uid])), gallery_url)
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.client.post(gallery_url).status_code, 302)
             self.assertEqual(self.client.post(main_url, {'image_name': 'stale.png'}).status_code, 302)
@@ -316,6 +335,8 @@ class WorkflowTests(TestCase):
         self.assertFalse(self.asset.gambar)
         self.assertEqual(list(self.asset.photos.values_list('pk', flat=True)), [kept.pk])
         self.assertTrue(kept.image.storage.exists(kept.image.name))
+        for image, exists in [(selected.image, False), (kept.image, True)]:
+            self.assertEqual(image.storage.exists(image.storage.preview_name(image.name)), exists)
         self.assertEqual(self.client.get(reverse('asset_photo', args=[self.asset.asset_uid, selected.pk])).status_code, 404)
 
     def test_schedule_end_of_month_and_idempotence(self):
@@ -395,6 +416,7 @@ class WorkflowTests(TestCase):
         self.assertEqual(asset.nama_mesin, 'Mesin diperbarui')
         response = self.client.get(reverse('asset_image', args=[uid]))
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/webp')
         # Consume the test client's stream so its wrapper closes the file without
         # sending close_old_connections inside TestCase's database transaction.
         self.assertTrue(b''.join(response.streaming_content))
@@ -403,7 +425,7 @@ class WorkflowTests(TestCase):
 
     def test_all_main_pages_render_and_qr_is_real_svg(self):
         self.client.force_login(self.manager)
-        urls = ['/', '/machines/', '/tickets/', '/tickets/new/', '/schedule/', '/analytics/', '/data/', '/machines/new/', '/password/',
+        urls = ['/', '/machines/', '/tickets/', '/tickets/new/', '/schedule/', '/activity/', '/analytics/', '/data/', '/machines/new/', '/password/',
                 reverse('asset_detail', args=[self.asset.asset_uid]), reverse('ticket_detail', args=[self.ticket.pk]),
                 reverse('ticket_edit', args=[self.ticket.pk]), reverse('asset_edit', args=[self.asset.asset_uid])]
         from .views import SOURCE_TABLES
@@ -432,13 +454,14 @@ class WorkflowTests(TestCase):
                     reverse('asset_detail', args=[self.asset.asset_uid])]:
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), 'Belum ditugaskan')
-        self.assertContains(self.client.get(reverse('dashboard')), 'Sistem')
+        self.assertContains(self.client.get(reverse('activity_log')), 'Sistem')
         self.assertContains(self.client.get(reverse('ticket_detail', args=[generated.pk])), 'Sistem')
 
     def test_system_event_and_legacy_technician_names_render(self):
         TicketEvent.objects.create(ticket=self.ticket, action='Pengingat otomatis')
         self.client.force_login(self.tech)
-        for url in [reverse('dashboard'), reverse('ticket_detail', args=[self.ticket.pk])]:
+        self.assertContains(self.client.get(reverse('dashboard')), self.tech.username)
+        for url in [reverse('activity_log'), reverse('ticket_detail', args=[self.ticket.pk])]:
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertContains(response, 'Sistem')
@@ -496,6 +519,6 @@ class FreshInstallationTests(TestCase):
         self.assertTrue(admin.is_superuser and admin.is_staff and admin.is_active)
         self.assertTrue(admin.check_password('TestPassword!123'))
         self.client.force_login(admin)
-        for url in ['/', '/machines/', '/tickets/', '/schedule/', '/analytics/', '/data/']:
+        for url in ['/', '/machines/', '/tickets/', '/schedule/', '/activity/', '/analytics/', '/data/']:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)

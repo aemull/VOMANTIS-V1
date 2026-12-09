@@ -1,12 +1,15 @@
 from pathlib import Path
 from django import forms
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.core.validators import RegexValidator
 from django.core.exceptions import ValidationError
 from django.forms import inlineformset_factory
 from PIL import Image
 from .access import technicians
-from .models import Asset, WorkOrder, MaintenanceReport, ActionCard, Attachment
+from .media import encode_webp
+from .models import Asset, WorkOrder, MaintenanceReport, ActionCard, Attachment, UserProfile, current_year
 
 
 def validate_evidence(file):
@@ -18,10 +21,14 @@ def validate_evidence(file):
     if suffix in ['.jpg', '.jpeg', '.png', '.webp']:
         try:
             with Image.open(file) as picture:
+                expected = {'.jpg': 'JPEG', '.jpeg': 'JPEG', '.png': 'PNG', '.webp': 'WEBP'}[suffix]
+                if picture.format != expected:
+                    raise ValueError('Image format does not match its extension.')
                 picture.verify()
             file.seek(0)
         except Exception as exc:
             raise ValidationError('Foto tidak valid. Gunakan JPG, PNG, atau WebP.') from exc
+        file.webp_preview = encode_webp(file)
         file.content_type = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}[suffix]
     elif suffix == '.mp4' and header[4:8] == b'ftyp':
         file.content_type = 'video/mp4'
@@ -30,6 +37,32 @@ def validate_evidence(file):
     else:
         raise ValidationError('Gunakan foto JPG/PNG/WebP atau video MP4/WebM yang valid.')
     return file
+
+
+def validate_photo(file):
+    if Path(file.name).suffix.lower() not in ['.jpg', '.jpeg', '.png', '.webp']:
+        raise ValidationError('Gunakan foto JPG, PNG, atau WebP.')
+    return validate_evidence(file)
+
+
+class PrivateImageInput(forms.ClearableFileInput):
+    template_name = 'maintenance/widgets/private_image.html'
+
+    def __init__(self, attrs=None):
+        super().__init__({'accept': 'image/jpeg,image/png,image/webp', **(attrs or {})})
+
+
+class PrivatePhotoField(forms.ImageField):
+    widget = PrivateImageInput
+    default_validators = [validate_photo]
+
+
+class SessionLoginForm(AuthenticationForm):
+    remember_me = forms.BooleanField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['remember_me'].label = f'Tetap masuk selama {settings.SESSION_DAYS} hari'
 
 
 class StyledForm:
@@ -53,6 +86,29 @@ class TeamAccountForm(StyledForm, UserCreationForm):
         fields = ['username', 'first_name']
 
 
+class AccountDetailsForm(StyledForm, forms.ModelForm):
+    class Meta:
+        model = get_user_model()
+        fields = ['first_name', 'last_name', 'email']
+        labels = {'first_name': 'Nama depan atau nama lengkap', 'last_name': 'Nama belakang', 'email': 'Email'}
+
+
+class ProfileForm(StyledForm, forms.ModelForm):
+    whatsapp = forms.CharField(label='Nomor WhatsApp', max_length=32, required=False,
+        validators=[RegexValidator(r'^\+?[0-9][0-9 ()-]*$', 'Masukkan nomor WhatsApp yang valid.')],
+        widget=forms.TextInput(attrs={'type': 'tel', 'autocomplete': 'tel'}))
+
+    class Meta:
+        model = UserProfile
+        fields = ['identity_number', 'whatsapp', 'birth_year', 'study_program', 'department', 'division', 'photo']
+        field_classes = {'photo': PrivatePhotoField}
+        help_texts = {'photo': 'JPG, PNG, atau WebP hingga 25 MB.'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['birth_year'].widget.attrs.update(min=1000, max=current_year(), placeholder='YYYY')
+
+
 class MultipleImageInput(forms.FileInput):
     allow_multiple_selected = True
 
@@ -71,37 +127,38 @@ class MultipleImageField(forms.ImageField):
             raise ValidationError('Total ukuran foto maksimal 100 MB per unggahan.')
         cleaned = []
         for file in files:
-            if Path(file.name).suffix.lower() not in ['.jpg', '.jpeg', '.png', '.webp']:
-                raise ValidationError('Foto mesin harus berupa JPG, PNG, atau WebP.')
-            cleaned.append(super().clean(file, initial))
-            validate_evidence(cleaned[-1])
+            cleaned.append(validate_photo(super().clean(file, initial)))
         return cleaned
 
 
+class AssetCoverForm(StyledForm, forms.Form):
+    gambar = forms.ImageField(
+        label='Unggah foto sampul',
+        validators=[validate_photo],
+        help_text='Ditampilkan sebagai sampul kartu mesin. JPG, PNG, atau WebP (maks. 25 MB).',
+        widget=forms.FileInput(attrs={'accept': '.jpg,.jpeg,.png,.webp'}),
+    )
+
+
 class AssetPhotoForm(StyledForm, forms.Form):
-    photos = MultipleImageField(label='Tambah foto mesin', help_text='JPG, PNG, WebP. Maksimal 10 foto sekaligus, 25 MB per foto, total 100 MB.',
+    photos = MultipleImageField(label='Unggah foto lainnya', help_text='JPG, PNG, WebP. Maksimal 10 foto sekaligus, 25 MB per foto, total 100 MB.',
                                widget=MultipleImageInput(attrs={'accept': '.jpg,.jpeg,.png,.webp'}))
 
 
 class AssetForm(StyledForm, forms.ModelForm):
-    photos = MultipleImageField(label='Foto galeri tambahan', required=False,
+    photos = MultipleImageField(label='Foto lainnya (galeri)', required=False,
                                help_text='Pilih beberapa foto sekaligus. Maksimal 10 foto, 25 MB per foto, total 100 MB.',
                                widget=MultipleImageInput(attrs={'accept': '.jpg,.jpeg,.png,.webp'}))
 
     class Meta:
         model = Asset
         exclude = ['asset_uid', 'is_demo']
-        labels = {'gambar': 'Foto utama'}
-        help_texts = {'gambar': 'Ditampilkan pada kartu mesin. Foto tambahan dapat diunggah ke galeri.'}
+        field_classes = {'gambar': PrivatePhotoField}
+        labels = {'gambar': 'Foto sampul mesin'}
+        help_texts = {'gambar': 'Ditampilkan sebagai sampul pada kartu mesin.'}
 
     def clean_serial_number(self):
         return self.cleaned_data.get('serial_number') or None
-
-    def clean_gambar(self):
-        picture = self.cleaned_data.get('gambar')
-        if picture and hasattr(picture, 'content_type'):
-            validate_evidence(picture)
-        return picture
 
 
 class WorkOrderForm(StyledForm, forms.ModelForm):

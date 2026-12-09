@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Profil saya</h1>
+    <p>Kelola identitas akun dan data profil Anda.</p>
+  </div>
+  <a class="btn btn-secondary" href="{% url 'password_change' %}">Ubah password</a>
+</div>
+<section class="panel padded profile-panel" aria-label="Pengaturan profil">
+  <div class="profile-summary">
+    {% include 'maintenance/avatar.html' %}
+    <div>
+      <h2>{{ user.get_full_name|default:user.username }}</h2>
+      <span class="muted">{{ user.username }} &middot; {{ role_name }}</span>
+    </div>
+    {% if has_photo %}
+    <a class="icon-button" download href="{% url 'profile_photo' %}?original=1" title="Unduh foto asli" aria-label="Unduh foto asli">
+      <i class="mdi mdi-download" aria-hidden="true"></i>
+    </a>
+    {% endif %}
+  </div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ account_form.non_field_errors }}{{ profile_form.non_field_errors }}
+    <fieldset>
+      <legend>Identitas akun</legend>
+      <div class="form-grid">{% include 'maintenance/form_fields.html' with form=account_form %}</div>
+    </fieldset>
+    <fieldset>
+      <legend>Data profil</legend>
+      <div class="form-grid">{% include 'maintenance/form_fields.html' with form=profile_form %}</div>
+    </fieldset>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Simpan profil</button></div>
+  </form>
+</section>
+{% endblock %}

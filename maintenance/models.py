@@ -4,7 +4,10 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.db.models import F, Value
 from django.db.models.functions import Cast, NullIf
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
+from .media import discard_replaced_file
 
 
 def asset_code():
@@ -21,6 +24,48 @@ def optional_text(length=255):
 
 def decimal_field():
     return models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
+
+
+def current_year():
+    return timezone.localdate().year
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
+    identity_number = models.CharField('NIK / NIP / NIM', max_length=50, blank=True)
+    whatsapp = models.CharField('Nomor WhatsApp', max_length=32, blank=True)
+    study_program = models.CharField('Program studi', max_length=150, blank=True)
+    department = models.CharField('Jurusan', max_length=150, blank=True)
+    division = models.CharField('Divisi', max_length=150, blank=True)
+    birth_year = models.PositiveSmallIntegerField('Tahun lahir', blank=True, null=True,
+        validators=[MinValueValidator(1000), MaxValueValidator(current_year)])
+    photo = models.ImageField('Foto profil', upload_to='profiles/%Y/%m/', blank=True)
+
+    def __str__(self):
+        return self.user.get_username()
+
+
+@receiver(post_delete, sender=UserProfile)
+def remove_profile_photo(sender, instance, **kwargs):
+    discard_replaced_file(instance.photo)
+
+
+class LoginRecord(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='login_records')
+    username = models.CharField(max_length=150)
+    successful = models.BooleanField()
+    logged_in_at = models.DateTimeField('Waktu percobaan masuk', auto_now_add=True)
+    logged_out_at = models.DateTimeField('Waktu keluar', blank=True, null=True)
+    ip_address = models.GenericIPAddressField('Alamat IP', blank=True, null=True)
+    user_agent = models.CharField('Browser / perangkat', max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = 'Riwayat login'
+        verbose_name_plural = 'Riwayat login'
+        ordering = ['-logged_in_at', '-pk']
+
+    def __str__(self):
+        return f'{self.username} · {self.logged_in_at:%Y-%m-%d %H:%M}'
 
 
 class AssetQuerySet(models.QuerySet):

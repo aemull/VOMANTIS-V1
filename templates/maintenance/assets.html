@@ -1,13 +1,39 @@
 {% extends 'base.html' %}{% load static %}{% block content %}
 {% static 'images/machine-placeholder.svg' as machine_placeholder %}
-<div class="page-heading"><div><h1>Master mesin</h1></div>{% if is_manager %}<a class="btn btn-primary" href="{% url 'asset_create' %}">+ Tambah mesin</a>{% endif %}</div>
-<section class="panel"><form method="get" class="filter-bar"><label class="search-field"><i class="mdi mdi-magnify"></i><input aria-label="Cari mesin" name="q" value="{{ request.GET.q }}" placeholder="Cari nama, ID, serial, atau lokasi…" class="form-control"></label><select name="status" aria-label="Status mesin" class="form-control"><option value="">Semua status</option>{% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="btn btn-secondary">Terapkan</button><a class="text-link" href="{% url 'asset_list' %}">Reset</a></form></section>
+<div class="page-heading">
+  <div>
+    <h1>Master mesin</h1>
+    <p>Daftar aset mesin, lokasi, dan kondisi operasional terkini.</p>
+  </div>
+  {% if is_manager %}
+  <a class="btn btn-primary" href="{% url 'asset_create' %}">
+    <i class="mdi mdi-plus" aria-hidden="true"></i> Tambah mesin
+  </a>
+  {% endif %}
+</div>
+<section class="panel">
+  <form method="get" class="filter-bar">
+    <label class="search-field">
+      <i class="mdi mdi-magnify" aria-hidden="true"></i>
+      <input aria-label="Cari mesin" name="q" value="{{ request.GET.q }}" placeholder="Cari nama, ID, serial, atau lokasi…" class="form-control">
+    </label>
+    <select name="status" aria-label="Status mesin" class="form-control">
+      <option value="">Semua status</option>
+      {% for value,label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-secondary" type="submit">Terapkan</button>
+    <a class="text-link" href="{% url 'asset_list' %}">Reset</a>
+  </form>
+</section>
 <div class="asset-grid" aria-label="Daftar mesin">
 {% for asset in page_obj %}
 <article class="asset-card">
   <a class="asset-card-link" href="{% url 'asset_detail' asset.asset_uid %}" aria-labelledby="asset-name-{{ asset.pk }}">
     <div class="asset-card-media">
-      <div class="asset-card-badges"><span class="badge {% if asset.kondisi == 'Baik' %}green{% else %}orange{% endif %}">{{ asset.kondisi }}</span><span class="asset-status">{{ asset.status }}</span></div>
+      <div class="asset-card-badges">
+        <span class="badge {% if asset.kondisi == 'Baik' %}green{% elif asset.kondisi == 'Rusak Berat' %}red{% else %}orange{% endif %}">{{ asset.kondisi }}</span>
+        <span class="asset-status">{{ asset.status }}</span>
+      </div>
       {% if asset.gambar %}
         <img class="asset-card-cover" src="{% url 'asset_image' asset.asset_uid %}" alt="Foto utama {{ asset.nama_mesin }}" loading="lazy" data-fallback-src="{{ machine_placeholder }}">
       {% else %}
@@ -37,7 +63,13 @@
     </div>
   </a>
 </article>
-{% empty %}<div class="empty-state asset-grid-empty"><i class="mdi mdi-cube-outline" aria-hidden="true"></i><h3>Belum ada mesin yang cocok</h3><p>Tambahkan mesin baru atau ubah pencarian Anda.</p></div>{% endfor %}
+{% empty %}
+<div class="empty-state asset-grid-empty">
+  <i class="mdi mdi-cube-outline" aria-hidden="true"></i>
+  <h3>Belum ada mesin yang cocok</h3>
+  <p>Tambahkan mesin baru atau ubah pencarian Anda.</p>
+</div>
+{% endfor %}
 </div>
 {% include 'maintenance/pagination.html' %}
 {% endblock %}

@@ -1,1 +1,33 @@
-{% extends 'base.html' %}{% block content %}<div class="page-heading"><div><h1>Jadwal maintenance</h1></div></div><section class="panel"><div class="schedule-toolbar"><form method="get" class="button-row"><label for="month-filter">Bulan</label><input id="month-filter" type="month" name="month" class="form-control" value="{{ month }}" required><button class="btn btn-secondary">Tampilkan</button></form>{% if is_manager %}<form method="post" action="{% url 'generate_schedule' %}">{% csrf_token %}<input type="hidden" name="month" value="{{ month }}"><button class="btn btn-primary">+ Buat jadwal bulanan</button></form>{% endif %}</div><details class="disclosure schedule-note"><summary>Ketentuan jadwal</summary><p>Manager mengonfirmasi tanggal dan teknisi sebelum pekerjaan dimulai. Maksimal satu tugas terkonfirmasi per teknisi per hari.</p></details>{% include 'maintenance/ticket_table.html' %}{% include 'maintenance/pagination.html' %}</section>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Jadwal maintenance</h1>
+    <p>Penjadwalan preventif bulanan dan daftar tugas terjadwal.</p>
+  </div>
+</div>
+<section class="panel">
+  <div class="schedule-toolbar">
+    <form method="get" class="button-row">
+      <label for="month-filter">Bulan</label>
+      <input id="month-filter" type="month" name="month" class="form-control" value="{{ month }}" required>
+      <button class="btn btn-secondary" type="submit">Tampilkan</button>
+    </form>
+    {% if is_manager %}
+    <form method="post" action="{% url 'generate_schedule' %}">
+      {% csrf_token %}
+      <input type="hidden" name="month" value="{{ month }}">
+      <button class="btn btn-primary" type="submit">
+        <i class="mdi mdi-plus" aria-hidden="true"></i> Buat jadwal bulanan
+      </button>
+    </form>
+    {% endif %}
+  </div>
+  <details class="disclosure schedule-note">
+    <summary>Ketentuan jadwal</summary>
+    <p>Manager mengonfirmasi tanggal dan teknisi sebelum pekerjaan dimulai. Maksimal satu tugas terkonfirmasi per teknisi per hari.</p>
+  </details>
+  {% include 'maintenance/ticket_table.html' %}
+  {% include 'maintenance/pagination.html' %}
+</section>
+{% endblock %}

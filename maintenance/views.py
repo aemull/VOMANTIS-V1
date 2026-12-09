@@ -12,14 +12,15 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q, Sum
-from django.http import FileResponse, HttpResponse, Http404
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Sum
+from django.http import HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .access import is_manager, manager_required, visible_tickets
-from .forms import AssetForm, AssetPhotoForm, WorkOrderForm, ReportForm, CardFormSet, ReviewForm, StyledForm, TeamAccountForm
+from .access import is_manager, manager_required, technicians_for_password_reset, visible_tickets
+from .forms import AssetForm, AssetCoverForm, AssetPhotoForm, WorkOrderForm, ReportForm, CardFormSet, ReviewForm, StyledForm, TeamAccountForm
+from .media import discard_replaced_file, media_response, media_transaction
 from .models import (Asset, WorkOrder, MaintenanceReport, Attachment, TicketEvent, FailureHistory,
                      Downtime, KPI, IndicatorFormula, SourceArchive, PMSchedule, AssetPhoto)
 from .services import generate_monthly, start_ticket, review_ticket, add_attachment, report_snapshot
@@ -33,22 +34,65 @@ def page(request, queryset, size=20):
 def dashboard(request):
     tickets = visible_tickets(request.user)
     active = tickets.exclude(status__in=['Selesai', 'Batal'])
+    active_count = active.count()
     counts = dict(tickets.values('status').annotate(total=Count('pk')).values_list('status', 'total'))
     lanes = [{'status': status, 'count': counts.get(status, 0), 'tickets': tickets.filter(status=status)[:8]} for status in ['Open', 'Proses', 'Review', 'Revisi', 'Selesai']]
+    priorities = []
+    for name, _ in WorkOrder.PRIORITIES:
+        count = active.filter(prioritas=name).count()
+        priorities.append({
+            'name': name,
+            'count': count,
+            'percent': round(count * 100 / active_count) if active_count else 0,
+        })
+    raw_conditions = list(Asset.objects.in_master().values('kondisi').annotate(total=Count('pk')).order_by('-total', 'kondisi'))
+    condition_total = sum(row['total'] for row in raw_conditions)
+    conditions = [
+        {
+            'kondisi': row['kondisi'],
+            'total': row['total'],
+            'percent': round(row['total'] * 100 / condition_total) if condition_total else 0,
+        }
+        for row in raw_conditions
+    ]
     context = {'title': 'Dashboard', 'active_nav': 'dashboard', 'today': timezone.localdate(),
-               'asset_count': Asset.objects.in_master().exclude(status='Afkir').count(), 'active_count': active.count(),
+               'asset_count': Asset.objects.in_master().exclude(status='Afkir').count(), 'active_count': active_count,
                'done_count': counts.get('Selesai', 0), 'overdue_count': active.filter(scheduled_date__lt=timezone.localdate()).count(),
                'lanes': lanes, 'upcoming': active.order_by('scheduled_date')[:5],
-               'priorities': [{'name': p, 'count': active.filter(prioritas=p).count()} for p, _ in WorkOrder.PRIORITIES],
-               'conditions': Asset.objects.in_master().values('kondisi').annotate(total=Count('pk')),
-               'recent_events': TicketEvent.objects.filter(ticket__in=tickets).select_related('actor', 'ticket')[:5]}
+               'priorities': priorities,
+               'conditions': conditions,
+               'condition_total': condition_total}
     return render(request, 'maintenance/dashboard.html', context)
+
+
+@login_required
+def activity_log(request):
+    tickets = visible_tickets(request.user)
+    events = TicketEvent.objects.filter(ticket__in=tickets).select_related('actor', 'ticket', 'ticket__asset')
+    query = request.GET.get('q', '').strip()
+    if query:
+        events = events.filter(
+            Q(action__icontains=query)
+            | Q(notes__icontains=query)
+            | Q(actor__username__icontains=query)
+            | Q(actor__first_name__icontains=query)
+            | Q(actor__last_name__icontains=query)
+            | Q(ticket__wo_number__icontains=query)
+            | Q(ticket__asset__nama_mesin__icontains=query)
+        )
+    return render(request, 'maintenance/activity.html', {
+        'title': 'Log aktivitas',
+        'active_nav': 'activity',
+        'page_obj': page(request, events, size=25),
+    })
 
 
 @manager_required
 def team_list(request):
     roles = Group.objects.filter(name__in=['Manager', 'Teknisi']).order_by('name')
     accounts = get_user_model().objects.filter(Q(groups__in=roles) | Q(is_superuser=True)).distinct()
+    if request.user.is_superuser:
+        accounts = accounts.annotate(can_reset_password=Exists(technicians_for_password_reset().filter(pk=OuterRef('pk'))))
     accounts = accounts.prefetch_related(Prefetch('groups', queryset=roles, to_attr='team_roles')).order_by('username')
     return render(request, 'maintenance/team.html', {'title': 'Akun tim', 'active_nav': 'team',
                                                    'page_obj': page(request, accounts)})
@@ -89,17 +133,27 @@ def asset_detail(request, uid):
     return render_asset_detail(request, asset)
 
 
-def render_asset_detail(request, asset, photo_form=None):
+def render_asset_detail(request, asset):
     tickets = visible_tickets(request.user).filter(asset=asset)
     return render(request, 'maintenance/asset_detail.html', {'title': asset.nama_mesin, 'active_nav': 'assets', 'asset': asset,
-                  'photo_form': photo_form if photo_form is not None else AssetPhotoForm(),
                   'tickets': tickets, 'fields': [(f.verbose_name.replace('_', ' ').capitalize(), f.value_from_object(asset)) for f in Asset._meta.fields if f.name not in ['gambar', 'id_asset', 'is_demo', 'deleted_at']]})
 
 
+def render_asset_edit(request, asset, form=None, cover_form=None, photo_form=None):
+    return render(request, 'maintenance/asset_form.html', {
+        'title': 'Edit mesin' if asset else 'Tambah mesin',
+        'form': form if form is not None else AssetForm(instance=asset),
+        'asset': asset,
+        'cover_form': cover_form if cover_form is not None else AssetCoverForm(),
+        'photo_form': photo_form if photo_form is not None else AssetPhotoForm(),
+        'active_nav': 'assets',
+    })
+
+
 @manager_required
-@transaction.atomic
+@media_transaction()
 def asset_edit(request, uid=None):
-    assets = Asset.objects.in_master()
+    assets = Asset.objects.in_master().prefetch_related('photos')
     if request.method == 'POST':
         assets = assets.select_for_update()
     asset = get_object_or_404(assets, asset_uid=uid) if uid else None
@@ -108,56 +162,50 @@ def asset_edit(request, uid=None):
     if request.method == 'POST' and form.is_valid():
         asset = form.save()
         save_asset_photos(asset, form.cleaned_data['photos'])
-        if previous_image and previous_image.name != asset.gambar.name:
-            delete_unused_main_image(previous_image)
+        discard_replaced_file(previous_image, asset.gambar)
         messages.success(request, 'Data mesin tersimpan. ID unik dan riwayat tetap dipertahankan.')
         return redirect('asset_detail', uid=asset.asset_uid)
-    return render(request, 'maintenance/form.html', {'title': 'Edit mesin' if asset else 'Tambah mesin', 'form': form, 'active_nav': 'assets'})
+    return render_asset_edit(request, asset, form=form)
 
 
 def save_asset_photos(asset, files):
-    stored = []
-    try:
-        with transaction.atomic():
-            for file in files:
-                photo = AssetPhoto(asset=asset)
-                photo.image.save(file.name, file, save=False)
-                stored.append(photo.image)
-                photo.save()
-    except Exception:
-        for image in stored:
-            image.delete(save=False)
-        raise
+    for file in files:
+        AssetPhoto.objects.create(asset=asset, image=file)
 
 
 @manager_required
 @require_POST
-@transaction.atomic
+@media_transaction()
+def asset_cover_upload(request, uid):
+    asset = get_object_or_404(Asset.objects.in_master().prefetch_related('photos').select_for_update(), asset_uid=uid)
+    form = AssetCoverForm(request.POST, request.FILES)
+    if form.is_valid():
+        previous_image = asset.gambar
+        asset.gambar = form.cleaned_data['gambar']
+        asset.save(update_fields=['gambar'])
+        discard_replaced_file(previous_image, asset.gambar)
+        messages.success(request, 'Foto sampul mesin diperbarui.')
+        return redirect(reverse('asset_edit', args=[uid]) + '#foto-sampul')
+    return render_asset_edit(request, asset, cover_form=form)
+
+
+@manager_required
+@require_POST
+@media_transaction()
 def asset_photo_upload(request, uid):
-    asset = get_object_or_404(Asset.objects.in_master().select_for_update(), asset_uid=uid)
+    asset = get_object_or_404(Asset.objects.in_master().prefetch_related('photos').select_for_update(), asset_uid=uid)
     form = AssetPhotoForm(request.POST, request.FILES)
     if form.is_valid():
         save_asset_photos(asset, form.cleaned_data['photos'])
         messages.success(request, 'Foto ditambahkan ke galeri mesin.')
-        return redirect(reverse('asset_detail', args=[uid]) + '#galeri-mesin')
-    return render_asset_detail(request, asset, form)
+        return redirect(reverse('asset_edit', args=[uid]) + '#galeri-mesin')
+    return render_asset_edit(request, asset, photo_form=form)
 
 
 @login_required
 def asset_photo(request, uid, photo_id):
     photo = get_object_or_404(AssetPhoto, pk=photo_id, asset__asset_uid=uid)
-    response = FileResponse(photo.image.open('rb'))
-    response['Cache-Control'] = 'private, no-store'
-    response['X-Content-Type-Options'] = 'nosniff'
-    return response
-
-
-def delete_unused_main_image(image):
-    def delete_if_unused():
-        if not Asset.objects.filter(gambar=image.name).exists():
-            image.delete(save=False)
-
-    transaction.on_commit(delete_if_unused, robust=True)
+    return media_response(request, photo.image)
 
 
 @manager_required
@@ -169,11 +217,11 @@ def asset_image_delete(request, uid):
     if image and image.name == request.POST.get('image_name'):
         asset.gambar = ''
         asset.save(update_fields=['gambar'])
-        delete_unused_main_image(image)
-        messages.success(request, 'Foto utama dihapus.')
+        discard_replaced_file(image)
+        messages.success(request, 'Foto sampul dihapus.')
     else:
-        messages.error(request, 'Foto utama sudah berubah. Pilih kembali foto yang ingin dihapus.')
-    return redirect(reverse('asset_detail', args=[uid]) + '#galeri-mesin')
+        messages.error(request, 'Foto sampul sudah berubah. Pilih kembali foto yang ingin dihapus.')
+    return redirect(reverse('asset_edit', args=[uid]) + '#foto-sampul')
 
 
 @manager_required
@@ -184,9 +232,9 @@ def asset_photo_delete(request, uid, photo_id):
     photo = get_object_or_404(asset.photos, pk=photo_id)
     image = photo.image
     photo.delete()
-    transaction.on_commit(lambda: image.delete(save=False), robust=True)
+    discard_replaced_file(image)
     messages.success(request, 'Foto yang dipilih dihapus dari galeri.')
-    return redirect(reverse('asset_detail', args=[uid]) + '#galeri-mesin')
+    return redirect(reverse('asset_edit', args=[uid]) + '#galeri-mesin')
 
 
 @manager_required
@@ -219,12 +267,7 @@ def asset_qr(request, uid):
 @login_required
 def asset_image(request, uid):
     asset = get_object_or_404(Asset, asset_uid=uid)
-    if not asset.gambar:
-        raise Http404
-    response = FileResponse(asset.gambar.open('rb'))
-    response['Cache-Control'] = 'private, no-store'
-    response['X-Content-Type-Options'] = 'nosniff'
-    return response
+    return media_response(request, asset.gambar)
 
 
 @login_required
@@ -358,7 +401,7 @@ def report_edit(request, pk):
                     ):
                         card_form.add_error(field, 'Bukti wajib dilampirkan untuk kartu ini.')
             if form.is_valid() and all(not cf.errors for cf in formset):
-                with transaction.atomic():
+                with media_transaction():
                     if not WorkOrder.objects.filter(pk=pk, assigned_to=request.user, confirmed=True, status__in=['Proses', 'Revisi']).update(status='Review'):
                         raise PermissionDenied('Status tiket berubah; laporan tidak disimpan.')
                     last_submission = MaintenanceReport.objects.filter(ticket=ticket).values_list('submitted_at', flat=True).first()
@@ -419,10 +462,8 @@ def attachment(request, pk):
     evidence = get_object_or_404(Attachment.objects.select_related('report__ticket'), pk=pk, removed_at__isnull=True)
     if not is_manager(request.user) and evidence.report.ticket.assigned_to_id != request.user.pk:
         raise PermissionDenied
-    response = FileResponse(evidence.file.open('rb'), content_type=evidence.content_type, filename=evidence.original_name)
-    response['X-Content-Type-Options'] = 'nosniff'
-    response['Cache-Control'] = 'private, no-store'
-    return response
+    return media_response(request, evidence.file, filename=evidence.original_name,
+                          video_type=evidence.content_type if evidence.is_video else None)
 
 
 @login_required

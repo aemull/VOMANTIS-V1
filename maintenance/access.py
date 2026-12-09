@@ -13,6 +13,11 @@ def technicians():
     return get_user_model().objects.filter(is_active=True, groups__name='Teknisi').distinct()
 
 
+def technicians_for_password_reset():
+    from django.contrib.auth import get_user_model
+    return get_user_model().objects.filter(groups__name='Teknisi', is_superuser=False).exclude(groups__name='Manager')
+
+
 def manager_required(view):
     @login_required
     @wraps(view)

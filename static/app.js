@@ -1,4 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('img[src]').forEach(img => {
+    if (img.complete) return;
+    img.classList.add('image-loading');
+    const ready = () => img.classList.remove('image-loading');
+    img.addEventListener('load', ready, { once: true });
+    img.addEventListener('error', ready, { once: true });
+  });
   document.querySelectorAll('img[data-fallback-src]').forEach(img => {
     const fallback = () => {
       if (!img.dataset.fallbackSrc) return;
@@ -41,7 +48,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const preview = gallery.querySelector('[data-gallery-image]');
       preview.src = photo.href;
       preview.alt = photo.querySelector('img').alt;
-      gallery.querySelector('[data-gallery-caption]').textContent = preview.alt;
+      const caption = gallery.querySelector('[data-gallery-caption]');
+      if (caption) caption.textContent = preview.alt;
       gallery.querySelector('[data-gallery-counter]').textContent = `${current + 1} / ${photos.length}`;
     };
     photos.forEach((photo, index) => photo.addEventListener('click', event => {
@@ -63,11 +71,79 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+  const qrDialog = document.querySelector('.qr-dialog');
+  if (qrDialog && typeof qrDialog.showModal === 'function') {
+    document.querySelectorAll('[data-qr-open]').forEach(btn => {
+      btn.addEventListener('click', () => qrDialog.showModal());
+    });
+    qrDialog.querySelector('[data-qr-close]')?.addEventListener('click', () => qrDialog.close());
+    qrDialog.addEventListener('click', event => {
+      if (event.target === qrDialog) qrDialog.close();
+    });
+  }
   document.querySelectorAll('form[data-confirm]').forEach(form => {
     form.addEventListener('submit', event => {
       if (!window.confirm(form.dataset.confirm)) event.preventDefault();
     });
   });
+  const skeleton = document.querySelector('#page-loading');
+  const main = document.querySelector('main');
+  if (skeleton && main) {
+    let showTimer;
+    let recoveryTimer;
+    const clearLoading = () => {
+      clearTimeout(showTimer);
+      clearTimeout(recoveryTimer);
+      skeleton.hidden = true;
+      main.inert = false;
+      main.removeAttribute('aria-busy');
+    };
+    const placeSkeleton = () => {
+      const header = document.querySelector('.app-header')?.getBoundingClientRect();
+      skeleton.style.setProperty('--loading-top', (header?.bottom ?? 0) + 'px');
+      skeleton.style.setProperty('--loading-left', (header?.left ?? 0) + 'px');
+    };
+    const beginLoading = () => {
+      clearLoading();
+      showTimer = setTimeout(() => {
+        setMenu(false);
+        placeSkeleton();
+        main.setAttribute('aria-busy', 'true');
+        main.inert = true;
+        skeleton.hidden = false;
+      }, 160);
+    };
+    window.addEventListener('pageshow', clearLoading);
+    window.addEventListener('resize', () => { if (!skeleton.hidden) placeSkeleton(); });
+    if (window.navigation) {
+      window.navigation.addEventListener('navigate', event => {
+        const url = new URL(event.destination.url);
+        if (event.defaultPrevented || event.destination.sameDocument || event.downloadRequest != null || url.origin !== location.origin) return;
+        beginLoading();
+        event.signal.addEventListener('abort', clearLoading, { once: true });
+      });
+      window.navigation.addEventListener('navigateerror', clearLoading);
+      window.navigation.addEventListener('navigatesuccess', clearLoading);
+    } else {
+      const pending = () => {
+        beginLoading();
+        // Older browsers do not report when a cross-document navigation is cancelled.
+        recoveryTimer = setTimeout(clearLoading, 30000);
+      };
+      document.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (link.hasAttribute('download') || (link.target && link.target !== '_self') || link.origin !== location.origin) return;
+        if (link.hash && link.pathname === location.pathname && link.search === location.search) return;
+        pending();
+      });
+      document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!event.defaultPrevented && (!form.target || form.target === '_self') && new URL(form.action).origin === location.origin) pending();
+      });
+      document.addEventListener('keydown', event => { if (event.key === 'Escape') clearLoading(); });
+    }
+  }
   const addButton = document.querySelector('#add-card');
   const total = document.querySelector('#id_cards-TOTAL_FORMS');
   const cards = document.querySelector('#action-cards');

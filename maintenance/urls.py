@@ -1,10 +1,13 @@
 from django.urls import path
-from . import views
+from . import accounts, views
 
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
+    path('profile/', accounts.profile, name='profile'),
+    path('profile/photo/', accounts.profile_photo, name='profile_photo'),
     path('team/', views.team_list, name='team_list'),
     path('team/new/', views.team_create, name='team_create'),
+    path('team/<int:pk>/password/', accounts.technician_password, name='technician_password'),
     path('machines/', views.asset_list, name='asset_list'),
     path('machines/new/', views.asset_edit, name='asset_create'),
     path('machines/<str:uid>/', views.asset_detail, name='asset_detail'),
@@ -13,6 +16,7 @@ urlpatterns = [
     path('machines/<str:uid>/delete/', views.asset_delete, name='asset_delete'),
     path('machines/<str:uid>/qr.svg', views.asset_qr, name='asset_qr'),
     path('machines/<str:uid>/image/', views.asset_image, name='asset_image'),
+    path('machines/<str:uid>/image/upload/', views.asset_cover_upload, name='asset_cover_upload'),
     path('machines/<str:uid>/image/delete/', views.asset_image_delete, name='asset_image_delete'),
     path('machines/<str:uid>/photos/add/', views.asset_photo_upload, name='asset_photo_upload'),
     path('machines/<str:uid>/photos/<int:photo_id>/', views.asset_photo, name='asset_photo'),
@@ -28,6 +32,7 @@ urlpatterns = [
     path('evidence/<int:pk>/', views.attachment, name='attachment'),
     path('schedule/', views.schedule, name='schedule'),
     path('schedule/generate/', views.generate_schedule, name='generate_schedule'),
+    path('activity/', views.activity_log, name='activity_log'),
     path('analytics/', views.analytics, name='analytics'),
     path('data/', views.source_data, name='source_data'),
     path('data/<str:table>/', views.source_data, name='source_table'),

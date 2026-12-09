@@ -7,3 +7,6 @@ staticfiles/
 *.log
 artifacts/
 .obsidian/
+*.sql
+PRD_VOMANTIS.docx
+pengujian.docx

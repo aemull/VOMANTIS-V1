@@ -61,6 +61,10 @@ TIME_ZONE = 'Asia/Jakarta'
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = '/static/'
+STORAGES = {
+    'default': {'BACKEND': 'maintenance.media.PrivateMediaStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = Path(os.environ.get('DJANGO_STATIC_ROOT', str(BASE_DIR / 'staticfiles')))
 MEDIA_ROOT = Path(os.environ.get('DJANGO_MEDIA_ROOT', str(BASE_DIR / 'media')))
@@ -71,6 +75,15 @@ LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 SESSION_COOKIE_HTTPONLY = True
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+try:
+    SESSION_DAYS = int(os.environ.get('DJANGO_SESSION_DAYS', '14'))
+    if SESSION_DAYS < 1:
+        raise ValueError
+except ValueError as exc:
+    raise ImproperlyConfigured('DJANGO_SESSION_DAYS harus berupa jumlah hari yang positif.') from exc
+SESSION_COOKIE_AGE = SESSION_DAYS * 24 * 60 * 60
 SESSION_COOKIE_SECURE = os.environ.get('DJANGO_COOKIE_SECURE', '0' if DEBUG else '1') == '1'
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', '0') == '1'

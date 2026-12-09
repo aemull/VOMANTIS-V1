@@ -6,4 +6,4 @@ def navigation(request):
         return {}
     manager = is_manager(request.user)
     return {'is_manager': manager, 'review_count': visible_tickets(request.user).filter(status='Review').count(),
-            'role_name': 'Manager' if manager else 'Teknisi'}
+            'role_name': 'Administrator' if request.user.is_superuser else ('Manager' if manager else 'Teknisi')}

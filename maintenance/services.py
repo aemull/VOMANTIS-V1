@@ -76,6 +76,6 @@ def review_ticket(ticket, actor, decision, notes, submission=''):
             kondisi=report.resulting_condition,
             status='Operasional' if report.resulting_condition == 'Baik' else 'Perbaikan')
         PMSchedule.objects.filter(work_order=ticket).update(status='Terlaksana', tanggal_realisasi=timezone.localdate(),
-                                                           hasil=report.kondisi_sesudah, petugas=report.author.get_full_name() or report.author.username)
+                                                           hasil=report.kondisi_sesudah, petugas=(report.author.get_full_name() or report.author.username)[:100])
     TicketEvent.objects.create(ticket=ticket, actor=actor, action='Laporan disetujui' if decision == 'approve' else 'Revisi diminta',
                                notes=notes, snapshot=report_snapshot(report) | {'actor_name': reviewer_name})

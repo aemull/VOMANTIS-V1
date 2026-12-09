@@ -1,16 +1,203 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-heading"><div><h1>Dashboard</h1><p>Ringkasan mesin dan pekerjaan.</p></div>{% if is_manager %}<a class="btn btn-primary" href="{% url 'ticket_create' %}"><i class="mdi mdi-plus" aria-hidden="true"></i> Buat work order</a>{% endif %}</div>
-<div class="stats-grid">
-  <a class="stat-card" href="{% url 'asset_list' %}"><div class="stat-top">Mesin aktif <span class="stat-icon purple"><i class="mdi mdi-cube-outline" aria-hidden="true"></i></span></div><strong>{{ asset_count }}</strong></a>
-  <a class="stat-card" href="{% url 'ticket_list' %}"><div class="stat-top">Pekerjaan aktif <span class="stat-icon blue"><i class="mdi mdi-clipboard-text-outline" aria-hidden="true"></i></span></div><strong>{{ active_count }}</strong></a>
-  <a class="stat-card" href="{% url 'ticket_list' %}?status=Selesai"><div class="stat-top">Selesai <span class="stat-icon green"><i class="mdi mdi-check-circle-outline" aria-hidden="true"></i></span></div><strong>{{ done_count }}</strong></a>
-  <a class="stat-card" href="{% url 'schedule' %}"><div class="stat-top">Lewat jadwal <span class="stat-icon orange"><i class="mdi mdi-clock-outline" aria-hidden="true"></i></span></div><strong class="{% if overdue_count %}overdue{% endif %}">{{ overdue_count }}</strong></a>
+<div class="page-heading">
+  <div>
+    <h1>Dashboard</h1>
+    <p>Ringkasan kondisi mesin, progres work order, dan jadwal terdekat.</p>
+  </div>
+  {% if is_manager %}
+  <a class="btn btn-primary" href="{% url 'ticket_create' %}">
+    <i class="mdi mdi-plus" aria-hidden="true"></i> Buat work order
+  </a>
+  {% endif %}
 </div>
-<section class="board-section"><div class="section-heading"><div><h2>Status pekerjaan</h2></div><a class="text-link" href="{% url 'ticket_list' %}">Lihat semua <span aria-hidden="true">&rarr;</span></a></div><div class="kanban" role="region" aria-label="Status pekerjaan" tabindex="0">{% for lane in lanes %}<section class="kanban-lane"><div class="lane-heading"><h3><span class="status-dot status-{{ lane.status }}"></span>{% if lane.status == 'Open' %}Belum dimulai{% elif lane.status == 'Proses' %}Dikerjakan{% elif lane.status == 'Review' %}Perlu review{% else %}{{ lane.status }}{% endif %}</h3><span>{{ lane.count }}</span></div><div class="lane-cards">{% for ticket in lane.tickets|slice:':3' %}<a href="{% url 'ticket_detail' ticket.pk %}" class="ticket-card"><div class="ticket-card-top"><span class="ticket-id">{{ ticket.wo_number }}</span><span class="badge priority-{{ ticket.prioritas }}">{{ ticket.prioritas|default:'—' }}</span></div><h4>{{ ticket.asset.nama_mesin }}</h4><div class="ticket-card-bottom"><span class="{% if ticket.overdue %}overdue{% endif %}"><i class="mdi mdi-calendar-blank"></i> {{ ticket.scheduled_date|date:'d M' }}{% if ticket.overdue %} &middot; Terlambat{% endif %}</span><span class="mini-assignee" title="{{ ticket.assignee_name }}" aria-label="Teknisi: {{ ticket.assignee_name }}">{% if ticket.assigned_to %}{{ ticket.assigned_to.username|first|upper }}{% else %}—{% endif %}</span></div></a>{% empty %}<div class="lane-empty"><span>Tidak ada pekerjaan</span></div>{% endfor %}</div>{% if lane.count > 3 %}<a class="text-link" href="{% url 'ticket_list' %}?status={{ lane.status }}">Lihat semua ({{ lane.count }}) &rarr;</a>{% endif %}</section>{% endfor %}</div></section>
-<section class="panel"><div class="panel-heading"><div><h2>Agenda terdekat</h2></div><a class="text-link" href="{% url 'schedule' %}">Lihat jadwal ↗</a></div>{% for ticket in upcoming %}<a class="agenda-row" href="{% url 'ticket_detail' ticket.pk %}"><div class="date-tile"><strong>{{ ticket.scheduled_date|date:'d' }}</strong><span>{{ ticket.scheduled_date|date:'M' }}</span></div><div><strong>{{ ticket.asset.nama_mesin }}</strong><small>{{ ticket.assignee_name }}</small></div><span class="badge status-badge-{{ ticket.status }}">{{ ticket.status }}</span></a>{% empty %}<div class="empty-inline">Belum ada agenda.</div>{% endfor %}</section>
-<details class="disclosure"><summary>Kondisi mesin & prioritas</summary><div class="dashboard-middle"><section class="panel"><div class="panel-heading"><div><h2>Prioritas pekerjaan</h2></div></div><div class="priority-grid">{% for p in priorities %}<div class="priority-item"><span class="badge priority-{{ p.name }}">{{ p.name }}</span><strong>{{ p.count }}</strong><div class="metric-track"><span class="bar-{{ p.name }}" style="width:{% if active_count %}{% widthratio p.count active_count 100 %}{% else %}0{% endif %}%"></span></div></div>{% endfor %}</div></section>
-<section class="panel"><div class="panel-heading"><div><h2>Kondisi mesin</h2></div><i class="mdi mdi-pulse panel-icon"></i></div><div class="condition-list">{% for row in conditions %}<div><span><span class="dot {% if row.kondisi == 'Baik' %}green-dot{% elif row.kondisi == 'Rusak Berat' %}red-dot{% else %}orange-dot{% endif %}"></span>{{ row.kondisi }}</span><strong>{{ row.total }} <small>mesin</small></strong></div>{% empty %}<p class="empty-inline">Belum ada mesin. Tambahkan aset untuk mulai memantau.</p>{% endfor %}</div><a class="panel-foot text-link" href="{% url 'asset_list' %}">Lihat semua mesin <span>→</span></a></section></div>
-</details>
-<details class="panel disclosure"><summary>Aktivitas terbaru</summary><div class="activity-list">{% for event in recent_events %}<div class="activity-row"><span class="activity-dot"></span><div><a href="{% url 'ticket_detail' event.ticket_id %}">{{ event.action }}</a><small>{{ event.actor_name }} · {{ event.created_at|timesince }} lalu</small></div></div>{% empty %}<div class="empty-inline">Aktivitas akan muncul setelah pekerjaan dimulai.</div>{% endfor %}</div></details>
+
+<div class="bento-grid">
+  {# Row 1: 4 Bento KPI Stat Tiles #}
+  <a class="stat-card bento-span-3" href="{% url 'asset_list' %}">
+    <div class="stat-top">
+      <span>Mesin aktif</span>
+      <span class="stat-icon purple"><i class="mdi mdi-cube-outline" aria-hidden="true"></i></span>
+    </div>
+    <strong>{{ asset_count }}</strong>
+    <small><span class="dot purple-dot"></span> Siap operasional</small>
+  </a>
+
+  <a class="stat-card bento-span-3" href="{% url 'ticket_list' %}">
+    <div class="stat-top">
+      <span>Pekerjaan aktif</span>
+      <span class="stat-icon blue"><i class="mdi mdi-clipboard-text-outline" aria-hidden="true"></i></span>
+    </div>
+    <strong>{{ active_count }}</strong>
+    <small><span class="dot blue-dot"></span> Dalam antrean &amp; proses</small>
+  </a>
+
+  <a class="stat-card bento-span-3" href="{% url 'ticket_list' %}?status=Selesai">
+    <div class="stat-top">
+      <span>Selesai</span>
+      <span class="stat-icon green"><i class="mdi mdi-check-circle-outline" aria-hidden="true"></i></span>
+    </div>
+    <strong>{{ done_count }}</strong>
+    <small><span class="dot green-dot"></span> Work order tuntas</small>
+  </a>
+
+  <a class="stat-card bento-span-3{% if overdue_count %} stat-card-alert{% endif %}" href="{% url 'schedule' %}">
+    <div class="stat-top">
+      <span>Lewat jadwal</span>
+      <span class="stat-icon {% if overdue_count %}red{% else %}orange{% endif %}"><i class="mdi mdi-clock-outline" aria-hidden="true"></i></span>
+    </div>
+    <strong class="{% if overdue_count %}overdue{% endif %}">{{ overdue_count }}</strong>
+    <small>
+      <span class="dot {% if overdue_count %}red-dot{% else %}green-dot{% endif %}"></span>
+      {% if overdue_count %}Perlu tindakan segera{% else %}Semua tepat waktu{% endif %}
+    </small>
+  </a>
+
+  {# Row 2: Status Pekerjaan Bento Board #}
+  <section class="bento-card bento-span-12 board-card" aria-label="Status pekerjaan">
+    <div class="panel-heading">
+      <div>
+        <h2>Status pekerjaan</h2>
+        <p>Pantau alur work order pada setiap tahapan pengerjaan.</p>
+      </div>
+      <a class="text-link" href="{% url 'ticket_list' %}">Lihat semua <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    <div class="kanban" role="region" aria-label="Papan kanban status pekerjaan" tabindex="0">
+      {% for lane in lanes %}
+      <section class="kanban-lane lane-{{ lane.status }}">
+        <div class="lane-heading">
+          <h3>
+            <span class="status-dot status-{{ lane.status }}"></span>
+            {% if lane.status == 'Open' %}Belum dimulai
+            {% elif lane.status == 'Proses' %}Dikerjakan
+            {% elif lane.status == 'Review' %}Perlu review
+            {% else %}{{ lane.status }}{% endif %}
+          </h3>
+          <span>{{ lane.count }}</span>
+        </div>
+        <div class="lane-cards">
+          {% for ticket in lane.tickets|slice:':3' %}
+          <a href="{% url 'ticket_detail' ticket.pk %}" class="ticket-card">
+            <div class="ticket-card-top">
+              <span class="ticket-id">{{ ticket.wo_number }}</span>
+              <span class="badge priority-{{ ticket.prioritas }}">{{ ticket.prioritas|default:'—' }}</span>
+            </div>
+            <h4>{{ ticket.asset.nama_mesin }}</h4>
+            <div class="ticket-card-bottom">
+              <span class="{% if ticket.overdue %}overdue{% endif %}">
+                <i class="mdi mdi-calendar-blank" aria-hidden="true"></i> {{ ticket.scheduled_date|date:'d M' }}{% if ticket.overdue %} &middot; Terlambat{% endif %}
+              </span>
+              <span class="mini-assignee" title="{{ ticket.assignee_name }}" aria-label="Teknisi: {{ ticket.assignee_name }}">
+                {% if ticket.assigned_to %}{{ ticket.assigned_to.username|first|upper }}{% else %}—{% endif %}
+              </span>
+            </div>
+          </a>
+          {% empty %}
+          <div class="lane-empty">
+            <i class="mdi mdi-inbox-outline" aria-hidden="true"></i>
+            <span>Tidak ada pekerjaan</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% if lane.count > 3 %}
+        <a class="text-link lane-more" href="{% url 'ticket_list' %}?status={{ lane.status }}">Lihat semua ({{ lane.count }}) <span aria-hidden="true">&rarr;</span></a>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# Row 3: Compact 3-Tile Bento Row (5 + 4 + 3 = 12) #}
+  <section class="bento-card bento-span-5">
+    <div class="panel-heading">
+      <div>
+        <h2>Agenda terdekat</h2>
+        <p>Work order aktif terdekat.</p>
+      </div>
+      <a class="text-link" href="{% url 'schedule' %}">Jadwal <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    <div class="agenda-list">
+      {% for ticket in upcoming %}
+      <a class="agenda-row" href="{% url 'ticket_detail' ticket.pk %}">
+        <div class="date-tile">
+          <strong>{{ ticket.scheduled_date|date:'d' }}</strong>
+          <span>{{ ticket.scheduled_date|date:'M' }}</span>
+        </div>
+        <div class="agenda-info">
+          <strong>{{ ticket.asset.nama_mesin }}</strong>
+          <small>{{ ticket.wo_number }} &middot; {{ ticket.assignee_name }}</small>
+        </div>
+        <span class="badge status-badge-{{ ticket.status }}">{{ ticket.status }}</span>
+      </a>
+      {% empty %}
+      <div class="empty-inline">Belum ada agenda terdekat untuk ditampilkan.</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="bento-card bento-span-4">
+    <div class="panel-heading">
+      <div>
+        <h2>Prioritas pekerjaan</h2>
+        <p>Distribusi urgensi aktif.</p>
+      </div>
+      <span class="subtle-badge">{{ active_count }} aktif</span>
+    </div>
+    <div class="priority-grid priority-grid-compact">
+      {% for p in priorities %}
+      <div class="priority-item">
+        <div class="priority-item-head">
+          <span class="badge priority-{{ p.name }}">{{ p.name }}</span>
+          <small>{{ p.percent }}%</small>
+        </div>
+        <strong>{{ p.count }}</strong>
+        <div class="metric-track" aria-hidden="true">
+          <span class="bar-{{ p.name }}" style="width:{{ p.percent }}%"></span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="bento-card bento-span-3">
+    <div class="panel-heading">
+      <div>
+        <h2>Kondisi mesin</h2>
+        <p>Kesehatan aset aktif.</p>
+      </div>
+      <span class="subtle-badge">{{ condition_total }}</span>
+    </div>
+    {% if conditions and condition_total %}
+    <div class="condition-bar-wrap">
+      <div class="condition-bar" aria-hidden="true">
+        {% for row in conditions %}
+          {% if row.percent %}
+          <span class="{% if row.kondisi == 'Baik' %}seg-baik{% elif row.kondisi == 'Rusak Berat' %}seg-rusak-berat{% else %}seg-rusak-ringan{% endif %}" style="width:{{ row.percent }}%" title="{{ row.kondisi }}: {{ row.total }} mesin ({{ row.percent }}%)"></span>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="condition-list">
+      {% for row in conditions %}
+      <div class="condition-row">
+        <span class="condition-label">
+          <span class="dot {% if row.kondisi == 'Baik' %}green-dot{% elif row.kondisi == 'Rusak Berat' %}red-dot{% else %}orange-dot{% endif %}"></span>
+          {{ row.kondisi }}
+        </span>
+        <span class="condition-metrics">
+          <strong>{{ row.total }}</strong>
+          <span class="condition-pct">{{ row.percent }}%</span>
+        </span>
+      </div>
+      {% empty %}
+      <p class="empty-inline">Belum ada mesin.</p>
+      {% endfor %}
+    </div>
+    <a class="panel-foot text-link" href="{% url 'asset_list' %}">
+      <span>Semua mesin</span>
+      <span aria-hidden="true">&rarr;</span>
+    </a>
+  </section>
+</div>
 {% endblock %}

@@ -1,6 +1,9 @@
 from django.apps import apps
 from django.contrib import admin
-from .models import Asset, AssetPhoto, WorkOrder, MaintenanceReport, ActionCard, Attachment, TicketEvent, SourceArchive, SourceRecord
+from django.db import models
+from .forms import PrivateImageInput, PrivatePhotoField
+from .media import discard_replaced_file, media_transaction
+from .models import Asset, AssetPhoto, WorkOrder, MaintenanceReport, ActionCard, Attachment, TicketEvent, SourceArchive, SourceRecord, LoginRecord, UserProfile
 
 
 class PreserveDataAdmin(admin.ModelAdmin):
@@ -15,6 +18,20 @@ class AssetAdmin(PreserveDataAdmin):
     search_fields = ['asset_uid', 'nama_mesin', 'kode_asset', 'serial_number']
     list_filter = ['status', 'kondisi', 'is_demo']
     readonly_fields = ['asset_uid']
+    formfield_overrides = {models.ImageField: {'form_class': PrivatePhotoField, 'widget': PrivateImageInput}}
+
+    def changeform_view(self, request, *args, **kwargs):
+        if request.method == 'POST':
+            with media_transaction():
+                return super().changeform_view(request, *args, **kwargs)
+        return super().changeform_view(request, *args, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        old = Asset.objects.select_for_update().get(pk=obj.pk).gambar if change else None
+        if change and 'gambar' not in form.changed_data:
+            obj.gambar = old
+        super().save_model(request, obj, form, change)
+        discard_replaced_file(old, obj.gambar)
 
 
 class ReadOnlyAdmin(PreserveDataAdmin):
@@ -25,8 +42,18 @@ class ReadOnlyAdmin(PreserveDataAdmin):
         return False
 
 
+@admin.register(LoginRecord)
+class LoginRecordAdmin(ReadOnlyAdmin):
+    list_display = ['username', 'successful', 'logged_in_at', 'logged_out_at', 'ip_address']
+    list_filter = ['successful', 'logged_in_at']
+    search_fields = ['username', 'ip_address']
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
 for model in apps.get_app_config('maintenance').get_models():
-    if model == Asset:
+    if model in [Asset, LoginRecord, UserProfile]:
         continue
     if model in [AssetPhoto, WorkOrder, MaintenanceReport, ActionCard, Attachment, TicketEvent, SourceArchive, SourceRecord]:
         admin.site.register(model, ReadOnlyAdmin)
