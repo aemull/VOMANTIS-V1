@@ -1,0 +1,14 @@
+**
+!manage.py
+!requirements-lock.txt
+!requirements-production.txt
+!maintenance/
+!maintenance/**
+!vomantis/
+!vomantis/**
+!templates/
+!templates/**
+!static/
+!static/**
+**/__pycache__/
+**/*.pyc

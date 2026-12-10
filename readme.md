@@ -1,5 +1,268 @@
 # Instalasi VOMANTIS di server
 
+## Instalasi otomatis di Ubuntu dengan Cloudflare Zero Trust
+
+Gunakan Ubuntu Server 24.04 LTS (atau 22.04 LTS) dengan systemd dan akun `sudo`. Cocok untuk server lokal di jaringan ruangan/LAN tanpa IP publik: akses aplikasi web dan SSH ke server berjalan sepenuhnya melalui koneksi keluar **Cloudflare Zero Trust Tunnel (`cloudflared`)**. Installer otomatis memasang OpenSSH (bila belum aktif), Docker dan Compose, membangun VOMANTIS, lalu menjalankan MariaDB, Gunicorn, Nginx (bind default `0.0.0.0`), penjadwal, dan konektor `cloudflared`. Jalur instalasi manual Debian tersedia di bagian berikutnya.
+
+### Pilihan mode di installer
+
+Saat dijalankan, installer akan meminta Anda memilih salah satu dari dua metode:
+
+1. **Mode 1 — Otomatis penuh via Cloudflare API (disarankan)**:
+   - Siapkan zona DNS aktif di Cloudflare, **Zone ID**, nama tim Zero Trust (`nama-tim.cloudflareaccess.com`), dan **API token** dengan izin akun **Cloudflare Tunnel Write** & **Access: Apps and Policies Write**, serta izin zona **Zone Read** & **DNS Write**.
+   - Installer otomatis membuat Tunnel, DNS CNAME untuk subdomain aplikasi dan SSH, serta kebijakan Zero Trust:
+     - **Web**: default mengizinkan **semua IP (`0.0.0.0/0` & `::/0`)** dengan *Bypass* Cloudflare Access (langsung masuk halaman login VOMANTIS), atau opsi wajib login Email OTP Zero Trust.
+     - **SSH**: dilindungi Cloudflare Access (Email OTP) agar dapat diakses aman dari IP mana saja.
+2. **Mode 2 — Cepat dengan Tunnel Token dari Dashboard Zero Trust**:
+   - Buat Tunnel terlebih dahulu di Dashboard **Cloudflare Zero Trust → Networks → Tunnels → Create a tunnel**, lalu salin **Tunnel Token**.
+   - Jalankan installer dan tempel token beserta domain aplikasi; setelah selesai, arahkan *Public Hostname* di dashboard ke `http://127.0.0.1:18080` (web) dan `ssh://127.0.0.1:22` (SSH).
+
+- Server hanya memerlukan akses keluar ke repositori paket, registry container, API Cloudflare, dan jaringan Tunnel pada port 7844. Tidak perlu port forwarding di router ruangan.
+
+### Jalankan di terminal server
+
+```bash
+sudo apt update
+sudo apt install -y git
+git clone https://github.com/aemull/VOMANTIS-V1.git
+cd VOMANTIS-V1
+sudo bash deploy/install_ubuntu.sh
+```
+
+Anda juga dapat langsung menjalankan `sudo python3 deploy/install_ubuntu.py` dari direktori yang berisi `manage.py`. Nilai bawaan jaringan lokal adalah bind IP **`0.0.0.0`**, port web **`18080`**, dan port SSH **`22`**. Installer membuat password database dan kunci Django secara otomatis, menjalankan migrasi, mengumpulkan file statis, dan meminta akun admin Django pertama.
+
+### Masuk ke aplikasi dan server
+
+Buka hostname aplikasi melalui HTTPS (`https://maintenance.example.com`) lalu masuk dengan akun VOMANTIS. Untuk mengakses terminal server Ubuntu dari luar ruangan, pasang `cloudflared` di komputer Anda lalu jalankan perintah berikut dengan username Ubuntu server:
+
+```bash
+ssh -o "ProxyCommand=cloudflared access ssh --hostname %h" pengguna@ssh.example.com
+```
+
+### Operasi dan pemulihan
+
+Dari direktori proyek, lihat status dan log dengan perintah berikut.
+
+```bash
+sudo docker compose --env-file /etc/vomantis-tunnel/ports.env -f deploy/compose.yaml ps
+sudo docker compose --env-file /etc/vomantis-tunnel/ports.env -f deploy/compose.yaml logs --tail=80 tunnel web proxy scheduler
+```
+
+Jika pemasangan terputus, perbaiki penyebab yang ditampilkan lalu jalankan kembali perintah installer. Installer menggunakan identitas instalasi dan rahasia yang sama dari `/etc/vomantis-tunnel/install.json`. Untuk memperbarui kode, cadangkan database dan media, perbarui checkout, lalu jalankan kembali installer. Proses ini membuat ulang container aplikasi dan menimbulkan jeda layanan singkat. Kelola keanggotaan email setelah instalasi lewat kebijakan Cloudflare Access. Installer mengelola dua rute pada Tunnel khusus ini.
+
+Cadangkan dump MariaDB, volume unggahan `vomantis-tunnel_media`, dan seluruh `/etc/vomantis-tunnel/` dengan akses terbatas. Direktori tersebut memuat kredensial produksi dan token konektor.
+
+---
+
+## Instalasi manual di Ubuntu dengan Cloudflare Zero Trust (tanpa proxy server / Nginx)
+
+Panduan ini memasang VOMANTIS secara manual langsung di Ubuntu Server (22.04 / 24.04 LTS) **tanpa Nginx / reverse proxy lokal**. Gunicorn bind langsung di `0.0.0.0:8000` (melayani aplikasi + file statis lewat `WhiteNoise` dan media terproteksi lewat Django), lalu `cloudflared` menghubungkan server lokal ke domain HTTPS dan SSH melalui **Cloudflare Zero Trust Tunnel**.
+
+### 1. Pasang paket sistem, OpenSSH, dan buat akun layanan
+
+```bash
+sudo apt update
+sudo apt install -y git curl ca-certificates openssl tzdata openssh-server \
+    python3 python3-venv python3-dev build-essential pkg-config default-libmysqlclient-dev
+
+sudo systemctl enable --now ssh
+
+sudo useradd --system --user-group --home-dir /var/lib/vomantis \
+    --no-create-home --shell /usr/sbin/nologin vomantis
+
+umask 022
+sudo install -d -m 0755 -o "$(id -un)" -g "$(id -gn)" /opt/vomantis
+git clone https://github.com/aemull/VOMANTIS-V1.git /opt/vomantis/app
+python3 -m venv /opt/vomantis/venv
+/opt/vomantis/venv/bin/python -m pip install --upgrade pip
+/opt/vomantis/venv/bin/python -m pip install -r /opt/vomantis/app/requirements-production.txt
+
+sudo install -d -o vomantis -g vomantis -m 0750 /var/lib/vomantis/media
+sudo install -d -o vomantis -g vomantis -m 0755 /var/www/vomantis/static
+```
+
+> `requirements-production.txt` otomatis memasang `gunicorn` dan `whitenoise`, sehingga Gunicorn langsung menyajikan `/static/` tanpa membutuhkan Nginx.
+
+### 2. Pasang dan siapkan MariaDB
+
+```bash
+sudo apt install -y mariadb-server mariadb-client
+sudo systemctl enable --now mariadb
+mariadb-tzinfo-to-sql /usr/share/zoneinfo | sudo mariadb mysql
+sudo mariadb
+```
+
+Di dalam konsol MariaDB, jalankan SQL berikut (ganti `GANTI_PASSWORD_DB` dengan password kuat):
+
+```sql
+CREATE DATABASE vomantis CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'vomantis'@'127.0.0.1' IDENTIFIED BY 'GANTI_PASSWORD_DB';
+GRANT ALL PRIVILEGES ON vomantis.* TO 'vomantis'@'127.0.0.1';
+FLUSH PRIVILEGES;
+EXIT;
+```
+
+### 3. Buat file konfigurasi produksi (`/etc/vomantis/vomantis.env`)
+
+Buat kunci rahasia Django terlebih dahulu, lalu isi file env:
+
+```bash
+sudo install -d -o root -g vomantis -m 0750 /etc/vomantis
+sudo touch /etc/vomantis/vomantis.env
+sudo chown root:vomantis /etc/vomantis/vomantis.env
+sudo chmod 0640 /etc/vomantis/vomantis.env
+openssl rand -hex 32
+sudo nano /etc/vomantis/vomantis.env
+```
+
+Isi `/etc/vomantis/vomantis.env` (ganti `maintenance.example.com` dengan domain Tunnel Anda):
+
+```dotenv
+DB_NAME=vomantis
+DB_USER=vomantis
+DB_PASSWORD=GANTI_PASSWORD_DB
+DB_HOST=127.0.0.1
+DB_PORT=3306
+
+DJANGO_DEBUG=0
+DJANGO_SECRET_KEY=GANTI_DENGAN_HASIL_OPENSSL
+DJANGO_ALLOWED_HOSTS=maintenance.example.com
+DJANGO_CSRF_TRUSTED_ORIGINS=https://maintenance.example.com
+DJANGO_TRUST_PROXY=1
+DJANGO_SECURE_SSL_REDIRECT=1
+DJANGO_COOKIE_SECURE=1
+DJANGO_SESSION_DAYS=14
+DJANGO_STATIC_ROOT=/var/www/vomantis/static
+DJANGO_MEDIA_ROOT=/var/lib/vomantis/media
+```
+
+> Jika suatu saat ingin mengakses aplikasi langsung melalui IP lokal ruangan juga, tambahkan IP server ke `DJANGO_ALLOWED_HOSTS` (dipisah koma, misalnya `maintenance.example.com,192.168.1.50`).
+
+### 4. Jalankan migrasi, kumpulkan file statis, dan buat akun admin
+
+```bash
+manage() {
+    sudo -u vomantis /bin/sh -ec '
+        set -a
+        . /etc/vomantis/vomantis.env
+        set +a
+        cd /opt/vomantis/app
+        exec /opt/vomantis/venv/bin/python manage.py "$@"
+    ' sh "$@"
+}
+
+manage migrate --noinput
+manage collectstatic --noinput
+manage createsuperuser
+manage check --deploy --database default
+```
+
+### 5. Aktifkan layanan Gunicorn (`0.0.0.0:8000`) dan penjadwal
+
+Buat `/etc/systemd/system/vomantis.service`:
+
+```bash
+sudo tee /etc/systemd/system/vomantis.service >/dev/null <<'EOF'
+[Unit]
+Description=Web VOMANTIS (Gunicorn + WhiteNoise)
+Wants=network-online.target
+After=network-online.target mariadb.service mysql.service
+
+[Service]
+User=vomantis
+Group=vomantis
+WorkingDirectory=/opt/vomantis/app
+EnvironmentFile=/etc/vomantis/vomantis.env
+ExecStart=/opt/vomantis/venv/bin/gunicorn --bind 0.0.0.0:8000 --workers 2 --timeout 120 --access-logfile - vomantis.wsgi:application
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+Buat `/etc/systemd/system/vomantis-scheduler.service`:
+
+```bash
+sudo tee /etc/systemd/system/vomantis-scheduler.service >/dev/null <<'EOF'
+[Unit]
+Description=Penjadwal perawatan VOMANTIS
+Wants=network-online.target
+After=network-online.target mariadb.service mysql.service
+
+[Service]
+User=vomantis
+Group=vomantis
+WorkingDirectory=/opt/vomantis/app
+EnvironmentFile=/etc/vomantis/vomantis.env
+ExecStart=/opt/vomantis/venv/bin/python -u manage.py run_scheduler --interval 3600
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+Aktifkan kedua layanan dan uji respon lokal:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now vomantis.service vomantis-scheduler.service
+sudo systemctl is-active vomantis.service vomantis-scheduler.service
+curl -I -H "Host: maintenance.example.com" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/login/
+curl -I -H "Host: maintenance.example.com" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/static/app.css
+```
+
+Pastikan keduanya mengembalikan `HTTP/1.1 200 OK`.
+
+### 6. Pasang Cloudflare Tunnel (`cloudflared`) di Ubuntu
+
+1. Buka **Cloudflare Zero Trust Dashboard** → **Networks** → **Tunnels** → **Create a tunnel** → pilih **Cloudflared** → beri nama (mis. `vomantis-server`) → salin **Tunnel Token**.
+2. Di terminal Ubuntu, pasang `cloudflared` resmi dan daftarkan sebagai layanan systemd:
+
+```bash
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-public-v2.gpg | sudo tee /usr/share/keyrings/cloudflare-public-v2.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt update && sudo apt install -y cloudflared
+
+sudo cloudflared service install PASTE_TUNNEL_TOKEN_DI_SINI
+sudo systemctl enable --now cloudflared
+sudo systemctl status cloudflared --no-pager
+```
+
+3. Kembali ke **Cloudflare Zero Trust Dashboard → Tunnels → `vomantis-server` → Public Hostname**, lalu tambahkan dua rute langsung ke layanan lokal (tanpa proxy Nginx):
+   - **Aplikasi Web**:
+     - Subdomain/Domain: `maintenance.example.com`
+     - Type: `HTTP`
+     - URL: `127.0.0.1:8000`
+   - **Akses SSH Server**:
+     - Subdomain/Domain: `ssh.example.com`
+     - Type: `SSH`
+     - URL: `127.0.0.1:22`
+4. Atur akses IP di **Cloudflare Zero Trust → Access → Applications**:
+   - Untuk **Aplikasi Web (`maintenance.example.com`)**: bila ingin bebas diakses dari semua IP (`0.0.0.0/0` & `::/0`) langsung ke halaman login VOMANTIS, tidak perlu menambahkan pembatasan IP (atau buat kebijakan **Bypass** untuk IP `0.0.0.0/0` dan `::/0`).
+   - Untuk **SSH (`ssh.example.com`)**: buat aplikasi **Self-hosted** dengan kebijakan **Allow** berdasarkan email admin (metode **One-time PIN**), tanpa pembatasan IP agar tetap bisa diakses dari luar ruangan secara aman.
+
+### 7. Verifikasi akses dari luar jaringan ruangan
+
+```bash
+curl -I https://maintenance.example.com/login/
+curl -I https://maintenance.example.com/static/app.css
+```
+
+Untuk masuk ke terminal Ubuntu dari komputer lain (setelah memasang `cloudflared` di laptop/PC klien):
+
+```bash
+ssh -o "ProxyCommand=cloudflared access ssh --hostname %h" pengguna@ssh.example.com
+```
+
+---
+
+## Instalasi manual di Debian
+
 Panduan ini menggunakan **Debian 12 atau 13** dengan Nginx, Gunicorn, systemd, dan MariaDB atau MySQL pada satu server. Nginx menerima koneksi HTTPS, Gunicorn menjalankan aplikasi Django, dan satu layanan terpisah membuat jadwal perawatan bulanan.
 
 Untuk instalasi baru, siapkan akun SSH dengan hak `sudo` dan akses baca ke repositori GitHub. Arahkan nama domain ke IP server dan ganti `maintenance.example.com` di semua contoh dengan domain Anda. Untuk intranet, gunakan nama DNS yang bisa diakses perangkat pengguna dan siapkan sertifikat dari CA internal.
