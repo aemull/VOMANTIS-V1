@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
     menu.setAttribute('aria-label', expanded ? 'Tutup menu' : 'Buka menu');
     sidebar.inert = !expanded;
     appBody.inert = mobileLayout.matches && expanded;
+    document.body.style.overflow = mobileLayout.matches && expanded ? 'hidden' : '';
   };
   const closeMobileMenu = () => {
     if (!mobileLayout.matches || !shell || shell.dataset.menu !== 'open') return;
@@ -109,6 +110,39 @@ document.addEventListener('DOMContentLoaded', () => {
       if (event.target === qrDialog) qrDialog.close();
     });
   }
+  const bindPasswordToggle = button => {
+    if (button.dataset.passwordBound) return;
+    button.dataset.passwordBound = '1';
+    button.addEventListener('click', () => {
+      const wrapper = button.closest('.password-field');
+      const input = wrapper?.querySelector('input');
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      button.classList.toggle('is-visible', show);
+      button.setAttribute('aria-pressed', String(show));
+      button.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+    });
+  };
+  document.querySelectorAll('[data-password-toggle]').forEach(bindPasswordToggle);
+  document.querySelectorAll('input[type="password"]').forEach(input => {
+    if (input.closest('.password-field')) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'password-field';
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'password-toggle';
+    button.dataset.passwordToggle = '';
+    button.setAttribute('aria-label', 'Tampilkan password');
+    button.setAttribute('aria-pressed', 'false');
+    button.innerHTML =
+      '<svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>' +
+      '<svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.2A10.9 10.9 0 0 1 12 4c6.4 0 10 8 10 8a18.5 18.5 0 0 1-2.2 3.2"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M6.6 6.6A18.3 18.3 0 0 0 2 12s3.6 8 10 8a10.6 10.6 0 0 0 5.4-1.5"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+    wrapper.appendChild(button);
+    bindPasswordToggle(button);
+  });
   document.querySelectorAll('form[data-confirm]').forEach(form => {
     form.addEventListener('submit', event => {
       if (!window.confirm(form.dataset.confirm)) event.preventDefault();

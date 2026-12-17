@@ -65,13 +65,10 @@
       {% endif %}
     </nav>
     {% if user.is_authenticated %}<div class="sidebar-bottom">
-      <a class="user-profile" href="{% url 'profile' %}" aria-label="Profil saya, {{ user.get_full_name|default:user.username }}"{% if active_nav == 'profile' %} aria-current="page"{% endif %}>
-        {% include 'maintenance/avatar.html' %}
-        <div>
-          <strong>{{ user.get_full_name|default:user.username }}</strong>
-          <small>Profil · {{ role_name }}</small>
-        </div>
-      </a>
+      <form method="post" action="{% url 'logout' %}" class="logout-form sidebar-logout-form">
+        {% csrf_token %}
+        <button class="btn btn-outline-danger sidebar-logout-btn" type="submit"><i class="mdi mdi-logout" aria-hidden="true"></i> <span>Keluar</span></button>
+      </form>
     </div>{% endif %}
   </aside>
   <button type="button" class="menu-backdrop" aria-label="Tutup menu" tabindex="-1"></button>
@@ -94,10 +91,10 @@
         </a>
         {% endif %}
         {% if user.is_authenticated %}
-        <form method="post" action="{% url 'logout' %}" class="logout-form">
-          {% csrf_token %}
-          <button class="btn btn-outline-danger" type="submit"><i class="mdi mdi-logout" aria-hidden="true"></i> Keluar</button>
-        </form>
+        <a class="header-profile{% if active_nav == 'profile' %} active{% endif %}" href="{% url 'profile' %}" aria-label="Profil saya, {{ user.get_full_name|default:user.username }}"{% if active_nav == 'profile' %} aria-current="page"{% endif %}>
+          {% include 'maintenance/avatar.html' %}
+          <span class="header-profile-name">{{ first_name }}</span>
+        </a>
         {% endif %}
       </div>
     </header>
